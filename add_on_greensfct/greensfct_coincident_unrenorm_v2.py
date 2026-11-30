@@ -31,7 +31,7 @@ import numpy as np
 
 from greensfct_toolbox_v2 import (add_greensfct_cli, background_and_engine, radial_grid,
                                   resolve_bounce, save_greensfct_npz,
-                                  check_cli, coincident_wave,
+                                  check_cli, solve_waves, coincident_wave,
                                   read_n_max)
 # the toolbox import above is what puts computation/ on sys.path
 from pipeline_helpers_vgeneral_phi_v2 import s2_filetag
@@ -58,16 +58,16 @@ def main():
     print('[NOTE] the sum diverges with n_max; G_unren_matrix_half, the sum up to '
           'n_half = n_max/2, shows it.')
 
-    # the sum over the partial waves n = 0..n_max; G_unren_matrix_half: the sum up to n_half
+    # the sum over the partial waves n = 0..n_max, all solved together (solve_waves: entry n
+    # is the wave n); G_unren_matrix_half: the sum up to n_half
     G_unren_matrix = np.zeros((nr, N, N))
     n_half = n_max // 2
-    for n in range(n_max + 1):
+    for n, branch_objects in enumerate(solve_waves(engine, range(n_max + 1), args.s2, r_grid)):
         deg_weight = (n + 1)**2 / (2.0 * np.pi**2)
-        G_n_matrix_coinc, _ = coincident_wave(engine, n, args.s2, r_grid)
+        G_n_matrix_coinc, _ = coincident_wave(engine, branch_objects, r_grid)
         G_unren_matrix += deg_weight * G_n_matrix_coinc
         if n == n_half:
             G_unren_matrix_half = G_unren_matrix.copy()
-        print(f'  wave n={n:3d} done')
 
     out = (f'greensfct_coincident_unrenorm_v2_{args.tag}'
            f'_s2{s2_filetag(args.s2)}.npz')

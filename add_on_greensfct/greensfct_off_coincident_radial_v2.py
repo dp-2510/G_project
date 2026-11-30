@@ -47,9 +47,11 @@ from greensfct_toolbox_v2 import (add_greensfct_cli, background_and_engine, radi
 from pipeline_helpers_vgeneral_phi_v2 import radius_first, s2_filetag
 
 
-def build_G_n(engine, n, s2, r_grid):
+def build_G_n(engine, n, s2, r_grid, branch_objects=None):
     """[G_n(r, r', s2)]_ij on r_grid x r_grid, shape (nr, nr, N, N) [axes r, r', i, j],
-    from one solve of the two branches at (n, s2), written as
+    from the two branches at (n, s2): branch_objects, when the caller has solved the wave
+    already (solve_waves, all waves of a sum together), else one solve here
+    (solve_branches).  It is written as
 
         r >= r':  B^+_i(r) B^-_j(r') sum_ab [delta_ia + h^+_{ia}(r)] [C^-1]_ba [delta_jb + h^-_{jb}(r')]
         r <  r':  B^-_i(r) B^+_j(r') sum_ab [delta_ia + h^-_{ia}(r)] [C^-1]_ab [delta_jb + h^+_{jb}(r')]
@@ -58,7 +60,8 @@ def build_G_n(engine, n, s2, r_grid):
     (G_n_matrix, branch_objects, log_B_minus_fv, log_B_plus_fv): G_n_matrix, the dict of
     GreensFunction.branch_objects it was built from, and ln B^-_i(r), ln B^+_i(r),
     shape (nr, N) each."""
-    branch_objects = solve_branches(engine, n, s2, r_grid)
+    if branch_objects is None:
+        branch_objects = solve_branches(engine, n, s2, r_grid)
     logI, logK = log_bessel_tables(branch_objects['nu'], branch_objects['kappa_i'],
                                    r_grid)                                  # (N, nr) each
     # ln B^-_i(r) = ln I_nu(kappa_i r) - ln r,  ln B^+_i(r) = ln K_nu(kappa_i r) - ln r,

@@ -2,7 +2,7 @@
 
 The add-on (run by hand, outside the driver) computes the Green's function itself.  This file
 holds what its codes share: the command line, the bounce and the h-ODE engine, the branch
-solve of one partial wave n at one s2 and the coincident wave of the partial wave n,
+solve of the partial waves at one s2 and the coincident wave of the partial wave n,
 
     [G_n(r, r, s2)]_ij = K_nu(kappa_i r) I_nu(kappa_j r)/r^2 [G_matrix(r)]_ij,
     [G_matrix]_ij     = sum_ab [delta_ia + h^+_{ia}] [C^-1]_ba [delta_jb + h^-_{jb}]
@@ -155,12 +155,14 @@ def radial_grid(engine, n_r):
 
 
 # --------------------------------------------------------------------------- #
-#  The branch solve of one partial wave n at one s2                           #
+#  The branch solve of the partial waves at one s2                            #
 # --------------------------------------------------------------------------- #
-def solve_branches(engine, n, s2, r_grid):
-    """Both branches of the partial wave n at s2, solved on r_grid by the engine
-    (GreensFunction.solve_on_grid, one point) and assembled by its branch_objects.  Returns
-    the dict of branch_objects (npts = len(r_grid)):
+def solve_waves(engine, n_values, s2, r_grid):
+    """Both branches of every partial wave n of n_values at s2, solved on r_grid by the
+    engine in one call per branch for all these waves (GreensFunction.solve_on_grid, as the
+    band solves the waves of one s2 node) and assembled wave by wave by its branch_objects.
+    Returns the list of the dicts of branch_objects, one per wave in the order of n_values
+    (npts = len(r_grid)):
       h_minus_matrix, h_plus_matrix
                                (npts, N, N)  the h-fundamental matrices h^-(r), h^+(r)
       one_plus_h_minus_matrix  (npts, N, N)  delta_ia + h^-_{ia}(r)
@@ -187,22 +189,32 @@ def solve_branches(engine, n, s2, r_grid):
         C), too large at small n when a heavier field component feeds a lighter one (the
         eigenvalues of C then spread over many orders of magnitude).
     """
-    state_minus = engine.solve_on_grid('-', n, s2, r_grid)[0]   # [0]: the one point (n, s2)
-    state_plus = engine.solve_on_grid('+', n, s2, r_grid)[0]
-    branch_objects = engine.branch_objects(n, s2, state_minus, state_plus)
-    _, lam_C, census_floor = constant_wronskian_and_floor(
-        engine, n, s2, branch_objects['C_matrix'])
-    lam = np.abs(lam_C)
-    crossing_floor = np.minimum(census_floor,
-                                engine.rtol * max(1.0, float(np.max(lam))))
-    k = int(np.argmin(lam / crossing_floor))    # the eigenvalue nearest its floor
-    if lam[k] <= crossing_floor[k]:
-        raise RuntimeError(
-            f'[ABORT CROSSING] partial wave n={n}: det C = 0 at s2={s2:g} within the '
-            f'accuracy of the solve (an eigenvalue of C, {lam[k]:.2e}, is below its '
-            f'accuracy floor {crossing_floor[k]:.2e}): omega^2 = -s2 is an eigenvalue '
-            f'of this wave, where G_n has a pole.  Choose another s2.')
-    return branch_objects
+    # one row per wave: (len(n_values), 8, N, N, npts)
+    states_minus = engine.solve_on_grid('-', n_values, s2, r_grid)
+    states_plus = engine.solve_on_grid('+', n_values, s2, r_grid)
+    waves = []
+    for n, state_minus, state_plus in zip(n_values, states_minus, states_plus):
+        branch_objects = engine.branch_objects(n, s2, state_minus, state_plus)
+        _, lam_C, census_floor = constant_wronskian_and_floor(
+            engine, n, s2, branch_objects['C_matrix'])
+        lam = np.abs(lam_C)
+        crossing_floor = np.minimum(census_floor,
+                                    engine.rtol * max(1.0, float(np.max(lam))))
+        k = int(np.argmin(lam / crossing_floor))    # the eigenvalue nearest its floor
+        if lam[k] <= crossing_floor[k]:
+            raise RuntimeError(
+                f'[ABORT CROSSING] partial wave n={n}: det C = 0 at s2={s2:g} within the '
+                f'accuracy of the solve (an eigenvalue of C, {lam[k]:.2e}, is below its '
+                f'accuracy floor {crossing_floor[k]:.2e}): omega^2 = -s2 is an eigenvalue '
+                f'of this wave, where G_n has a pole.  Choose another s2.')
+        waves.append(branch_objects)
+    return waves
+
+
+def solve_branches(engine, n, s2, r_grid):
+    """Both branches of the one partial wave n at s2: the dict of branch_objects that
+    solve_waves gives for the wave n alone."""
+    return solve_waves(engine, [n], s2, r_grid)[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -247,9 +259,9 @@ def chebyshev_U(n_max, x):
     return U
 
 
-def coincident_wave(engine, n, s2, r_grid):
+def coincident_wave(engine, branch_objects, r_grid):
     """The coincident wave of the partial wave n and its part of Dyson order >= 2 in U_int,
-    shape (nr, N, N) each, from one branch solve:
+    shape (nr, N, N) each, from the branch_objects of the wave n (solve_waves):
         G_n_matrix_coinc            = [G_n(r, r, s2)]_ij        = [W]_ij [G_matrix]_ij,
         G_n_matrix_coinc_dyson_geq2 = [G^(k>=2)_n(r, r, s2)]_ij
                                     = [W]_ij [G_matrix_born_order_2 + G_matrix_geq3]_ij,
@@ -261,7 +273,6 @@ def coincident_wave(engine, n, s2, r_grid):
     partial traces of the determinant (GreensFunction.G_partial_traces): G_n_matrix_coinc minus
     the free wave gives G_partial_trace_n_minus_fv(n, s2), G_n_matrix_coinc_dyson_geq2 gives
     G_partial_trace_n_born_order_2 + G_partial_trace_n_geq3."""
-    branch_objects = solve_branches(engine, n, s2, r_grid)
     fv_weight_matrix_r = fv_weight_matrix(branch_objects['nu'], branch_objects['kappa_i'],
                                           r_grid, engine.same_block_matrix)    # (nr, N, N)
     G_n_matrix_coinc = fv_weight_matrix_r * branch_objects['G_matrix']

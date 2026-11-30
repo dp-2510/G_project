@@ -49,7 +49,7 @@ from scipy.integrate import trapezoid
 
 from greensfct_toolbox_v2 import (add_greensfct_cli, background_and_engine, radial_grid,
                                   resolve_bounce, save_greensfct_npz,
-                                  check_cli, coincident_wave,
+                                  check_cli, solve_waves, coincident_wave,
                                   read_n_max)
 # the toolbox import above is what puts computation/ on sys.path
 from pipeline_helpers_vgeneral_phi_v2 import s2_filetag
@@ -132,13 +132,13 @@ def main():
           f'mu={mu:g}  n_max={n_max}  N={N}')
 
     # the sum over the partial waves of G^(k>=2)_n(r, r, s2): every wave without its two
-    # subtractionwaves (dyson_geq2: the Dyson orders k >= 2 in U_int)
+    # subtractionwaves (dyson_geq2: the Dyson orders k >= 2 in U_int); the waves
+    # n = 0..n_max are solved together (solve_waves: entry n is the wave n)
     G_dyson_geq2_matrix = np.zeros((nr, N, N))
-    for n in range(n_max + 1):
+    for n, branch_objects in enumerate(solve_waves(engine, range(n_max + 1), args.s2, r_grid)):
         deg_weight = (n + 1)**2 / (2.0 * np.pi**2)
-        _, G_n_matrix_coinc_dyson_geq2 = coincident_wave(engine, n, args.s2, r_grid)
+        _, G_n_matrix_coinc_dyson_geq2 = coincident_wave(engine, branch_objects, r_grid)
         G_dyson_geq2_matrix += deg_weight * G_n_matrix_coinc_dyson_geq2
-        print(f'  wave n={n:3d} done')
 
     # the two finite addback terms, once in x-space: the MSbar values of the zeroth
     # Dyson term, delta_ij tau_fin_fv(kappa_i^2), and of the first, G1_ren_addback_matrix

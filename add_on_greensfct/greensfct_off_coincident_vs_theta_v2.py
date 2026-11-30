@@ -44,7 +44,7 @@ import numpy as np
 
 from greensfct_toolbox_v2 import (add_greensfct_cli, background_and_engine,
                                   check_cli, chebyshev_U, read_n_max,
-                                  resolve_bounce, save_greensfct_npz)
+                                  resolve_bounce, save_greensfct_npz, solve_waves)
 from greensfct_off_coincident_radial_v2 import build_G_n
 from pipeline_helpers_vgeneral_phi_v2 import s2_filetag, wall_radius
 
@@ -106,9 +106,10 @@ def main():
     i_r0_prime = int(np.searchsorted(r_grid, r0_prime))
 
     # ---- [G_n(r0, r0', s2)]_ij of every wave n = 0 .. n_max (build_G_n) ----
+    # the waves solved together (solve_waves: entry n is the wave n)
     G_n_matrix_at_r0_pair = np.empty((n_max + 1, N, N))
-    for n in range(n_max + 1):
-        G_n_matrix, _, _, _ = build_G_n(engine, n, args.s2, r_grid)
+    for n, branch_objects in enumerate(solve_waves(engine, range(n_max + 1), args.s2, r_grid)):
+        G_n_matrix, _, _, _ = build_G_n(engine, n, args.s2, r_grid, branch_objects)
         G_n_matrix_at_r0_pair[n] = G_n_matrix[i_r0, i_r0_prime]
         print(f'  wave n={n:3d} done  max|G_n(r0,r0\')| = '
               f'{np.max(np.abs(G_n_matrix_at_r0_pair[n])):.3e}', flush=True)

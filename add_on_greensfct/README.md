@@ -17,7 +17,7 @@ from the run:  bounce_data_<tag>.npz (stage 0)    R, phi_b, m_i^2, mu, and from 
                eig_n0_<tag>.npz, eig_n1_<tag>.npz (stages 0a, 0b)   omega2_00, omega2_10
                       |
                       v
-the h-ODE engine, one partial wave n at one s2 (toolbox: solve_branches):
+the h-ODE engine, the partial waves at one s2 (toolbox: solve_waves):
 h^-, h^+, the constant Wronskian C, the matrix G_matrix and its Born orders 1, 2, >= 3 in U_int
                       |
          +------------+---------------------------+
@@ -91,17 +91,18 @@ The name holds nothing else: a second run with other options (another `--n-max`,
 ## The codes
 
 **`greensfct_toolbox_v2.py`** -- the functions the codes share (no output file of its own).
-* `solve_branches`: the two branches of one partial wave n at one s2, solved by the engine
-  (`GreensFunction.solve_on_grid`) and assembled by `GreensFunction.branch_objects`: the
+* `solve_waves`: the two branches of the partial waves at one s2, solved by the engine in one call
+  per branch for all these waves (`GreensFunction.solve_on_grid`, as the band solves the waves of
+  one s2) and assembled wave by wave by `GreensFunction.branch_objects`: the
   h-fundamental matrices h^-, h^+, the constant Wronskian C and C^-1, the matrix G_matrix and its
   parts G_matrix_born_order_1, G_matrix_born_order_2, G_matrix_geq3 of Born order 1, 2 and >= 3
   in U_int (the engine's word; Dyson order k of a wave is [W]_ij times Born order k of G_matrix);
-  here `[ABORT CROSSING]` stops.
+  here `[ABORT CROSSING]` stops.  `solve_branches` is the same for one wave.
 * `fv_weight_matrix`: the product of the free modefunctions in every coincident wave,
   `[W(r)]_ij = B^+_i(r) B^-_j(r) = K_nu(kappa_i r) I_nu(kappa_j r)/r^2`.
 * `coincident_wave`: `[G_n(r, r, s2)]_ij = [W]_ij [G_matrix]_ij` and its part of Dyson order >= 2,
-  `[W]_ij [G_matrix_born_order_2 + G_matrix_geq3]_ij` (G_n_matrix_coinc_dyson_geq2), from one branch
-  solve.
+  `[W]_ij [G_matrix_born_order_2 + G_matrix_geq3]_ij` (G_n_matrix_coinc_dyson_geq2), from the solved
+  wave (`solve_waves`).
 * `chebyshev_U`: the Chebyshev polynomials `U_n(cos theta)` of the x-space sums.
 * the command line, the bounce file and tag (`resolve_bounce`), n_max of the run (`read_n_max`), the
   output grid (`radial_grid`) and the writer of every output file (`save_greensfct_npz`).

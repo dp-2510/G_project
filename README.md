@@ -158,8 +158,7 @@ pictures of one plot code elsewhere.
 For the example the block below makes every figure (`D` the data folder, `B` the bounce file:
 set it by hand when the folder holds several runs, `T` the tag).  It first computes what the
 figures of the Green's function and of the Hessian draw, the coincident Green's functions at
-s2 = 0.5 and the radial wave n = 3 (the add-on solves the h-ODE again, wave by wave), then
-draws.
+s2 = 0.5 and the radial wave n = 3 (the add-on solves the h-ODE again), then draws.
 
 ```bash
 D=results
@@ -331,8 +330,9 @@ the fundamental matrices phi^pm_{ia} = B^pm_i [delta_ia + h^pm_{ia}], with the f
 modefunctions B^-_i = I_nu(kappa_i r)/r, B^+_i = K_nu(kappa_i r)/r, of the - branch (regular
 at r = 0, integrated outwards from r_start = R[1]/2) and the + branch (decaying, integrated
 inwards from r_max): the h-basisfunctions h^pm from the h-ODE, with their Born orders h1, h2,
-h_geq3 in U_int, by LSODA, one call for many points (n, s2) (all waves of an s2 node of the band, or
-the new s2 nodes of a grid of the mode census or of a sector); C = 1 + h^-(inf); the matrix
+h_geq3 in U_int, by LSODA, one call for many points (n, s2) (all waves of an s2 node of the band or
+of a wave sum of the add-on, or the new s2 nodes of a grid of the mode census or of a sector);
+C = 1 + h^-(inf); the matrix
 G_matrix of the coincident Green's function with its parts of Born order 1, 2 and >= 3 in U_int;
 their partial traces G_partial_trace_n_born_order_1 (the traced tadpole),
 G_partial_trace_n_born_order_2, G_partial_trace_n_geq3 = Gbar^(k>=3)_n(s2), and
@@ -353,8 +353,8 @@ the partial waves stop at the n_max of the run (`band_cutoffs_<tag>.npz` of stag
 `--n-max` where the code has this option.
 
 **`greensfct_toolbox_v2.py`**.  What the add-on codes share: the command line, the bounce and
-the engine, the solve of both branches of one wave (it stops at an s2 with det C(n, s2) = 0,
-where G_n has a pole), the coincident wave G_n(r, r, s2) and n_max.
+the engine, the solve of both branches of the waves at one s2, all in one call (it stops at a
+wave with det C(n, s2) = 0, where G_n has a pole), the coincident wave G_n(r, r, s2) and n_max.
 
 **`greensfct_off_coincident_radial_v2.py`**.  The radial off-coincident Green's function
 G_n(r, r', s2) of one partial wave n from the two fundamental matrices and C^-1 (`build_G_n`),

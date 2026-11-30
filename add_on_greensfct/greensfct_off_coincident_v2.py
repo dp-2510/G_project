@@ -44,7 +44,7 @@ import numpy as np
 
 from greensfct_toolbox_v2 import (add_greensfct_cli, background_and_engine, radial_grid,
                                   resolve_bounce, save_greensfct_npz,
-                                  check_cli, chebyshev_U,
+                                  check_cli, chebyshev_U, solve_waves,
                                   read_n_max)
 from greensfct_off_coincident_radial_v2 import build_G_n
 from pipeline_helpers_vgeneral_phi_v2 import s2_filetag
@@ -84,10 +84,11 @@ def main():
               'diagonal.')
 
     # the wave sum 1/(2 pi^2) sum_n (n+1) U_n(cos theta) G_n(r, r'), every
-    # wave from build_G_n; the last term is kept for the diagnostic below
+    # wave from build_G_n, the waves n = 0..n_max solved together (solve_waves:
+    # entry n is the wave n); the last term is kept for the diagnostic below
     G_matrix_off_coincident = np.zeros((nr, nr, N, N))
-    for n in range(n_max + 1):
-        G_n_matrix, _, _, _ = build_G_n(engine, n, args.s2, r_grid)
+    for n, branch_objects in enumerate(solve_waves(engine, range(n_max + 1), args.s2, r_grid)):
+        G_n_matrix, _, _, _ = build_G_n(engine, n, args.s2, r_grid, branch_objects)
         term_matrix = (n + 1) * U_n[n] * G_n_matrix / (2.0 * np.pi**2)
         G_matrix_off_coincident += term_matrix
         last_wave_term_matrix = term_matrix
