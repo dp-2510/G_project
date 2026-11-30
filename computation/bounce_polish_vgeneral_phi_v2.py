@@ -1,48 +1,29 @@
-#!/usr/bin/env python3
-"""bounce_polish_vgeneral_phi_v2.py -- level 1, the solve library of stage 0
-(bounce_vgeneral_phi_v2): THE production bounce phi_b(r) of one vacuum pair
-on its radial grid R, as ONE boundary-value solve of the O(4) equation of
-motion in the primed frame.  The CosmoTransitions profile is the SEED only;
-this solve carries all accuracy, for every bounce -- one-field, decoupled,
-coupled.
+"""bounce_polish_vgeneral_phi_v2.py -- library of stage 0
+(bounce_vgeneral_phi_v2): the polished bounce phi_b(r), the solution of the
+O(4) equation of motion in the primed field space frame of its false vacuum
+that satisfies the Robin condition at the radial grid endpoint r_max,
 
-READS   R_seed, phi_seed   the seed profile, primed frame
-                           (bounce_vgeneral_phi_v2.seed_profile)
-        pot_prime          the PrimedPotential of the pair
-                           (potential_vgeneral_phi_v2): V', dV', H' along the
-                           profile and the false-vacuum channel masses m2
-WRITES  bvp_polish(...) -> dict with R, phi_b, S_E, success and the solve
-        meters, read by bounce_vgeneral_phi_v2.polish_profile (the kept
-        bounce: R is the radial grid of every later stage, its end r_max the
-        radius where the constant Wronskian C is evaluated) and by
-        bounce_vgeneral_phi_v2.reference_profile (the tighter re-solve on the
-        kept grid, eval_R = R); POLISH_TOL_REF, POLISH_MAX_NODES and
-        POLISH_DECAY_LENGTHS_PAST_WALL are the constants those callers read.
-        fv_mass_min / polish_r_max / action_O4 are its internal helpers --
-        importable, but no other module calls them.
+    d^2phi^b_i/dr^2 + (3/r) dphi^b_i/dr = dV'/dphi'_i ,     i = 1..N,
+    dphi^b_i/dr (0) = 0 ,
+    dphi^b_i/dr (r_max) + beta_i phi^b_i(r_max) = 0 ,
+    beta_i = m_i K_2(m_i r_max)/K_1(m_i r_max) ,
 
-HOW  (all of it PRIMED: phi' = L^T (phi - phi_F), the frame the
-     PrimedPotential handed in already defines; the prime marks the primed
-     frame ONLY, radial derivatives are written d/dr)
-    d^2 phi'_i/dr^2 + (3/r) d phi'_i/dr = dV'/dphi'_i(phi'(r)) ,  i = 1..N
-    d phi'_i/dr (0) = 0      (regularity at the origin)
-    d phi'_i/dr (r_max) = -m_i K_2(m_i r_max)/K_1(m_i r_max) phi'_i(r_max)
-                             (at r_max the profile is, up to terms quadratic
-                             in it, its decaying tail A_i K_1(m_i r)/r about
-                             the primed false vacuum, the origin; _bvp_system)
-  1. the solve radius r_max from the model's own scales: the wall radius
-     r_W of the seed plus a fixed number of decay lengths 1/m_min of the
-     slowest of the channels the bounce acts on (nonzero U_int row;
-     fv_mass_min, polish_r_max; the constants block);
-  2. the initial guess: the seed profile, padded with zeros (the false
-     vacuum) up to r_max;
-  3. scipy.integrate.solve_bvp: collocation on a mesh the solver refines
-     itself, Newton on the resulting nonlinear system with the ANALYTIC
-     gradient and Hessian of the PrimedPotential (_bvp_system), and no
-     shooting parameter anywhere -- the whole profile is one unknown vector
-     and the residual driven to zero is that of the full coupled system;
-  4. the profile on the whole converged mesh (or on eval_R) and its O(4)
-     action S_E (action_O4, Simpson).
+with m_i^2 the squared masses at the false vacuum, the origin of the primed
+frame.  The Robin condition takes the place of phi_b(r -> inf) = 0
+(_bvp_system).  scipy.integrate.solve_bvp finds the polished bounce with the
+CT-bounce (the seed) as the first guess.  bvp_polish, step by step:
+  (1) r_max = the bubble wall radius r_w of the seed plus
+      K = POLISH_DECAY_LENGTHS_PAST_WALL decay lengths 1/m_min of the
+      lightest field component the bounce acts on (fv_mass_min), and at
+      least the end of the seed grid;
+  (2) the first guess: the CT-bounce, extended to r_max with phi_b = 0;
+  (3) the solve;
+  (4) the polished bounce on the final radial grid of the solve, the grid R
+      of every later stage, and its action S_E.
+Stage 0 keeps this bounce (polish_profile) and solves the same problem once
+more from it, at the tighter tolerances POLISH_TOL_REF and on the grid R: the
+reference profile phi_b_ref of the bounce sensitivity indicator eps_bounce
+(reference_profile).  The module opens no file.
 """
 import os
 import sys
@@ -57,266 +38,257 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from pipeline_helpers_vgeneral_phi_v2 import (channel_masses_and_mu, coupled_pairs,
-                                              insertion, wall_radius)
+from pipeline_helpers_vgeneral_phi_v2 import (coupled_pairs_matrix, interaction_hessian_matrix,
+                                              m2_and_mu, wall_radius)
 
 
 # --------------------------------------------------------------------------- #
 #  Accuracy constants                                                          #
 # --------------------------------------------------------------------------- #
-# The constants of the solve, each a RULE (r in the model's own units; m_min
-# = the lightest false-vacuum mass of the channels the bounce acts on
-# (nonzero U_int row), r_W = the wall radius):
+# POLISH_TOL and POLISH_MAX_NODES can be set for a run by the environment
+# variables VGENERAL_PHI_POLISH_TOL and VGENERAL_PHI_POLISH_MAX_NODES.
 POLISH_TOL = float(os.environ.get('VGENERAL_PHI_POLISH_TOL', '1e-10'))
-#   solve_bvp's relative collocation tolerance (overridable, e.g. tighter
-#   for a more accurate bounce; a thin wall that exhausts the mesh needs a
-#   tighter SEED instead, bounce_vgeneral_phi_v2.SEED_PHITOL)
+#   tol, the tolerance of the solve: solve_bvp brings the residual of the
+#   first-order system dy/dr = f + S y / r (_bvp_system) below tol (1 + |dy/dr|)
+#   on every interval of its radial grid: a tolerance relative to the size of
+#   the equation where |dy/dr| is of order one or larger.  GUARD BOUNCE-UNITS
+#   refuses a model written in units in which |dy/dr| is small everywhere.
 POLISH_TOL_REF = (POLISH_TOL / 10, POLISH_TOL / 3)
-#   the tolerances the REFERENCE profile of the bounce sensitivity indicator
-#   (bounce_vgeneral_phi_v2.reference_profile) is attempted at, tightest
-#   first, both TIGHTER than POLISH_TOL (a re-solve at POLISH_TOL itself
-#   starts on the kept mesh, which already meets that tolerance, so it is no
-#   reference); no convergence at any -> stored NaN,
-#   assemble_lnD_vgeneral_phi_v2 reports the indicator as not evaluated
+#   the tolerances of the reference solve phi_b_ref, tightest first.  Both are
+#   tighter than POLISH_TOL: a solve at POLISH_TOL started from the kept bounce
+#   on its grid R, which already meets POLISH_TOL, would return it unchanged.
 POLISH_DECAY_LENGTHS_PAST_WALL = 10.0
-#   K, the number of decay lengths 1/m_min kept past the wall: the SOLVE
-#   radius r_max = r_W + K / m_min (never shorter than the seed's own
-#   domain; polish_r_max).  Past the wall the solve does not depend on r_max,
-#   up to terms quadratic in the tail (the tail condition holds there); but
-#   the converged mesh is stored whole, so r_max is the end of the radial
-#   grid of every later stage, where the tail has fallen to about e^{-K} of
-#   the field at the wall.  The tail beyond r_max enters lnD_ren linearly
-#   only through the tadpole moment, which addback_tadpole completes in
-#   closed form.  Every other piece beyond r_max (fish, band, sectors,
-#   n = 0, 1 eigenvalues, S_E, the second-order part of the tadpole) is of
-#   second order in the tail, or falls like e^{-2K} in a channel the bounce
-#   acts on without moving it, so it is of order e^{-2K} (~2e-9 at K = 10)
-#   relative to the wall's own contribution and is dropped.
+#   K: the radial grid ends K decay lengths 1/m_min past the bubble wall,
+#   r_max = r_w + K/m_min (m_min: fv_mass_min; or the end of the seed grid, if
+#   that is farther), where the bounce has fallen to about e^{-K} of its size
+#   in the wall.  Beyond r_max the bounce enters lnD_ren at first order only
+#   through the tadpole, whose radial tail addback_tadpole adds in closed
+#   form.  Every other contribution from beyond r_max (to S_E, the fish, the
+#   traced Green's functions of the partial waves, the dangerous mode
+#   eigenvalues) is of second order in the bounce there, or comes from
+#   G - G^v, which falls like e^{-2 m_i r} past the wall: at most about
+#   e^{-2K} = 2e-9 of the contribution of the wall.  It is dropped.
 POLISH_MAX_NODES = int(os.environ.get('VGENERAL_PHI_POLISH_MAX_NODES',
                                       '200000'))
-#   solve_bvp's mesh ceiling (overridable; reached by a very thin wall whose
-#   seed wall lies too far from the true one -- SEED_PHITOL --, by a model
-#   written in large units, and by a tolerance so tight that the collocation
-#   residual meets round-off; the mesh-cap remedy of
-#   bounce_vgeneral_phi_v2.polish_profile says what to do in each case)
+#   the largest number of grid nodes of the solve.  When the solve of the bounce
+#   reaches it, stage 0 stops with [ABORT BOUNCE-SOLVE], whose message names the
+#   possible causes and what to do (a reference solve that reaches it is not
+#   used).
 
 
 # --------------------------------------------------------------------------- #
 #  The boundary-value problem                                                  #
 # --------------------------------------------------------------------------- #
 def _bvp_system(pot_prime, r_max):
-    """(fun, fun_jac, bc, bc_jac, S) for scipy.integrate.solve_bvp: the O(4)
-    bounce equation d^2phi_i/dr^2 + (3/r) dphi_i/dr = dV/dphi_i in primed
-    coordinates, as a first-order system for y = [phi, dphi], dphi = dphi/dr:
-        y = [phi_1..phi_N, dphi_1..dphi_N],   dy/dr = f(r, y) + S y / r,
-        f = [dphi, gradV(phi)],   S = diag(0_N, -3 I_N).
-    S is handed to scipy separately so that r = 0 is a regular point of the
-    discretization: scipy enforces dphi(0) = 0 through the projector
-    I - S^+ S and uses d^2phi_i/dr^2 = dV/dphi_i(phi(0)) / 4 at r = 0.
-    Boundary conditions: dphi(0) = 0 (regularity) and, at r_max, the tail
-    condition dphi_i + tail_rate_i phi_i = 0 with
-        tail_rate_i = m_i K_2(m_i r_max) / K_1(m_i r_max) :
-    about the false vacuum, the origin of the primed frame, the bounce
-    equation linearises to d^2phi_i/dr^2 + (3/r) dphi_i/dr = m_i^2 phi_i
-    (the primed Hessian is diag(m2) there, so the channels decouple), whose
-    decaying solution is K_1(m_i r)/r; every multiple of it has the
-    log-derivative -tail_rate_i, so the condition fixes the shape of the
-    tail and leaves its amplitude to the solve, and holds at any r_max past
-    the wall up to terms quadratic in the tail.  The Bessel ratio is formed
-    from the scaled kve, so it never underflows.
-    fun_jac is the exact Jacobian from the analytic Hessian of the primed
-    potential."""
+    """The bounce equation in the first-order form of solve_bvp, with its two
+    boundary conditions; returns (fun, fun_jac, bc, bc_jac, S):
+        dy/dr = f(y) + S y / r ,    y = [phi_b, dphi_b/dr] ,
+        f     = [dphi_b/dr, grad' V'(phi_b)] ,
+        S     = diag(0, ..., 0, -3, ..., -3)   (N zeros, then N times -3) ,
+        dphi_b/dr (0) = 0 ,    dphi^b_i/dr (r_max) + beta_i phi^b_i(r_max) = 0 .
+    solve_bvp treats the term S y / r itself: at r = 0 it imposes S y = 0,
+    i.e. dphi_b/dr = 0, and uses the limit of the equation there,
+    4 d^2phi^b_i/dr^2 = dV'/dphi'_i.
+    The Robin condition: about the false vacuum, where H' = diag(m_i^2), the
+    bounce equation is linear and decoupled,
+        d^2phi^b_i/dr^2 + (3/r) dphi^b_i/dr = m_i^2 phi^b_i ,
+    and its decaying solution b_i K_1(m_i r)/r has, for every amplitude b_i,
+    dphi^b_i/dr = -beta_i phi^b_i at r_max.  The condition thus fixes the
+    shape of the tail, leaves b_i to the solve, and holds past the wall up to
+    terms quadratic in the bounce.
+    solve_bvp holds y on all grid nodes as one array (2N, n_nodes), one
+    column per node, while the potential takes one point per row: hence the
+    transposes .T below."""
     N = pot_prime.N
-    S = np.zeros((2 * N, 2 * N))
-    S[N:, N:] = -3.0 * np.eye(N)
-    masses = np.sqrt(pot_prime.m2)
-    tail_rate = masses * kve(2, masses * r_max) / kve(1, masses * r_max)
+    S_matrix = np.zeros((2 * N, 2 * N))
+    S_matrix[N:, N:] = -3.0 * np.eye(N)
+    m_i = np.sqrt(pot_prime.m2)
+    # K_2/K_1 from kve(nu, z) = e^z K_nu(z), which does not underflow at large
+    # m_i r_max
+    beta_i = m_i * kve(2, m_i * r_max) / kve(1, m_i * r_max)
 
     def fun(r, y):
-        """f(r, y) = [dphi, gradV(phi)], vectorised over the mesh."""
+        """f = [dphi_b/dr, grad' V'(phi_b)] on every grid node."""
         phi, dphi = y[:N], y[N:]
-        out = np.empty_like(y)
-        out[:N] = dphi
-        out[N:] = pot_prime.dV(phi.T).T   # layout: scipy state (2N, m) <-> point-axis-first (m, N)
-        return out
+        return np.vstack([dphi, pot_prime.dV(phi.T).T])
 
     def fun_jac(r, y):
-        """df/dy for f = [dphi, gradV(phi)]: the identity for d(dphi)/d(dphi)
-        and the Hessian of V for d(gradV)/d(phi)."""
-        m = y.shape[1]
-        H = pot_prime.H(y[:N].T)   # (m, N, N); layout: scipy state (2N, m) <-> point-axis-first (m, N)
-        J = np.zeros((2 * N, 2 * N, m))
+        """df/dy on every grid node, shape (2N, 2N, n_nodes): the identity in
+        the block d(dphi_b/dr)/d(dphi_b/dr) and the analytic Hessian H'(phi_b)
+        in the block d(grad' V')/d(phi_b)."""
+        n_nodes = y.shape[1]
+        H_matrix = pot_prime.H_matrix(y[:N].T)                 # (n_nodes, N, N)
+        J_matrix = np.zeros((2 * N, 2 * N, n_nodes))
         for i in range(N):
-            J[i, N + i, :] = 1.0
-        J[N:, :N, :] = np.moveaxis(H, 0, -1)   # layout: scipy wants (N, N, m)
-        return J
+            J_matrix[i, N + i, :] = 1.0
+        J_matrix[N:, :N, :] = np.moveaxis(H_matrix, 0, -1)     # the node axis moved last
+        return J_matrix
 
     def bc(ya, yb):
         """Residuals of the two boundary conditions, ya = y(0), yb = y(r_max):
-        dphi(0) = 0 and the Robin tail condition dphi + tail_rate phi = 0."""
-        return np.concatenate([ya[N:], yb[N:] + tail_rate * yb[:N]])
+        dphi(0) = 0 and the Robin condition dphi + beta_i phi = 0."""
+        return np.concatenate([ya[N:], yb[N:] + beta_i * yb[:N]])
 
     def bc_jac(ya, yb):
-        dya = np.zeros((2 * N, 2 * N))
-        dyb = np.zeros((2 * N, 2 * N))
-        dya[:N, N:] = np.eye(N)            # d(dphi(0))/d(ya)
-        dyb[N:, :N] = np.diag(tail_rate)   # d(dphi + tail_rate phi)(r_max)/d(yb):
-        dyb[N:, N:] = np.eye(N)            #   its phi part and its dphi part
-        return dya, dyb
+        dya_matrix = np.zeros((2 * N, 2 * N))
+        dyb_matrix = np.zeros((2 * N, 2 * N))
+        dya_matrix[:N, N:] = np.eye(N)            # d(dphi(0))/d(ya)
+        dyb_matrix[N:, :N] = np.diag(beta_i)      # d(dphi + beta_i phi)(r_max)/d(yb):
+        dyb_matrix[N:, N:] = np.eye(N)            #   its phi part and its dphi part
+        return dya_matrix, dyb_matrix
 
-    return fun, fun_jac, bc, bc_jac, S
+    return fun, fun_jac, bc, bc_jac, S_matrix
 
 
 # --------------------------------------------------------------------------- #
-#  Domain, action, and the driver                                              #
+#  The radial grid endpoint, the action S_E, and the solve                     #
 # --------------------------------------------------------------------------- #
 def fv_mass_min(pot_prime, phi_seed):
-    """m_min = sqrt(min m_i^2), the lightest false-vacuum mass among the
-    channels the BOUNCE ACTS ON: the channels i whose row of the insertion
-    U_int = H'(phi_seed) - diag(m2) has an entry above round-off somewhere on
-    the seed (coupled_pairs, the rule the h-ODE engine uses; every channel
-    the bounce moves has one; m2 from channel_masses_and_mu, GUARD
-    FV-MASS-POSITIVE).  It sets the slowest exponential fall-off past the
-    wall, of the bounce and of G - G_FV, hence the solve radius r_max
-    (polish_r_max), the end of the radial grid of every later stage.  A
-    channel with a zero U_int row (e.g. the idle field of a decoupled
-    potential) has G = G_FV and is left out, so a light idle field cannot
-    inflate r_max; a spectator y that the bounce leaves at zero but whose
-    mass it shifts in the wall (U_yy != 0) counts: its G - G_FV past the
-    wall falls like e^{-2 m_y r}.  Not the m_min2 of load_background
-    (pipeline_helpers), the lightest mass^2 of ALL channels: the two
-    differ when the lightest channel is idle (then m_min^2 > m_min2)."""
-    m2, _ = channel_masses_and_mu(pot_prime)
-    acted_on = coupled_pairs(insertion(pot_prime, phi_seed)).any(axis=1)   # the channels the bounce acts on
+    """m_min, the smallest mass m_i at the false vacuum among the field
+    components i the bounce acts on: those whose row of the interaction
+    Hessian U_int = H'(phi_seed) - diag(m_i^2) is nonzero (above round-off)
+    somewhere on the seed (coupled_pairs_matrix; every component the bounce moves is
+    one of them).  Past the wall the bounce falls like e^{-m_i r} and G - G^v
+    like e^{-2 m_i r} in such a component, so at r_max = r_w + K/m_min both
+    have fallen to e^{-K} and e^{-2K} of their size in the wall, or below.  A
+    component with a zero row (a field of a decoupled potential that the
+    bounce leaves at zero) has G = G^v and does not count; one that the bounce
+    leaves at zero but whose mass it changes in the wall ([U_int]_ii != 0)
+    counts.  So m_min^2 can be larger than m_min2 of load_background, the
+    smallest of all m_i^2.  The m_i^2 come from m2_and_mu (GUARD
+    FV-MASS-POSITIVE: all m_i^2 > 0)."""
+    m2, _ = m2_and_mu(pot_prime)
+    # acted_on[i]: row i of U_int is nonzero somewhere on the seed
+    acted_on = coupled_pairs_matrix(interaction_hessian_matrix(pot_prime, phi_seed)).any(axis=1)
     return float(np.sqrt(np.min(m2[acted_on])))
 
 
-def polish_r_max(R_seed_max, m_min, r_W):
-    """The solve radius r_max = r_W + POLISH_DECAY_LENGTHS_PAST_WALL / m_min:
-    the wall plus a fixed number of decay lengths of the slowest channel
-    the bounce acts on (the constants block says why), set by the
-    model's own scales r_W and m_min alone.  It is never shorter than the
-    seed's domain R_seed_max, the grid on which the seed enters as the
-    initial guess."""
-    return float(max(R_seed_max, r_W + POLISH_DECAY_LENGTHS_PAST_WALL / m_min))
-
-
 def action_O4(R, phi_b, pot_prime, dphi_b):
-    """The O(4) Euclidean action of a profile,
-        S_E = 2 pi^2 Int dr r^3 [ |dphi_b/dr|^2 / 2 + V(phi_b(r)) - V(phi_F) ] ,
-    by Simpson integration on the given grid (the same number in either frame:
-    PrimedPotential.V already subtracts V(phi_F), and the rotation L is
-    orthogonal); the action of the tail beyond the grid's end, quadratic in
-    the profile there, is left out (order e^{-2K}, see the constants block).
-    `dphi_b` is the derivative dphi_b/dr the boundary-value solver carries
-    as half of its state vector."""
-    R = np.asarray(R, float)
-    phi_b = np.asarray(phi_b, float)
-    V = np.asarray(pot_prime.V(phi_b), float)
-    integ = R ** 3 * (0.5 * np.sum(np.asarray(dphi_b, float) ** 2, axis=1) + V)
-    return float(2.0 * np.pi ** 2 * simpson(integ, x=R))
+    """The tree-level action of the bounce on its grid R, by Simpson's rule,
+        S_E = 2 pi^2 Int_0^{r_max} dr r^3 [ |dphi_b/dr|^2 / 2 + V'(phi_b) ] ,
+    with V' = V - V(phi_fv): the same number as in the original frame (L is
+    orthogonal).  dphi_b = dphi_b/dr is the second half of the solved y.  The
+    part beyond r_max, of second order in the bounce, is left out."""
+    integrand = R ** 3 * (0.5 * np.sum(dphi_b ** 2, axis=1) + pot_prime.V(phi_b))
+    return float(2.0 * np.pi ** 2 * simpson(integrand, x=R))
 
 
 def bvp_polish(R_seed, phi_seed, pot_prime, tol=POLISH_TOL, eval_R=None):
-    """Solve the bounce BVP with scipy.integrate.solve_bvp, seeded by the
-    CosmoTransitions profile (R_seed, phi_seed) in the PRIMED frame.
-    Returns a dict and never raises on a failed solve: the caller reads
-    ['success'] and aborts on False (the seed is never a fallback).  It does
-    raise on the two preconditions it cannot work around: a seed grid that
-    does not start at r = 0 exactly (scipy's singular point is x[0]), and a
-    false vacuum whose Hessian is not positive definite
-    (channel_masses_and_mu, GUARD FV-MASS-POSITIVE, called by fv_mass_min).
+    """The polished bounce: solve_bvp of the bounce equation (_bvp_system) with
+    the CT-bounce (R_seed, phi_seed) as the first guess, all in the primed
+    frame.  A solve that does not converge is returned with success = False.
+    It aborts if the seed grid does not start at r = 0 exactly (GUARD
+    BOUNCE-POLISH), if an m_i^2 is not positive (GUARD FV-MASS-POSITIVE, in
+    fv_mass_min), or if the model is written in units in which tol is no
+    longer a relative tolerance (GUARD BOUNCE-UNITS).
 
     Arguments
-      R_seed, phi_seed     the seed, primed frame
-      pot_prime            the PrimedPotential (analytic gradient + Hessian)
-      tol                  solve_bvp relative collocation tolerance
-      eval_R               the reference solve: solve on the kept domain
-                           [0, eval_R[-1]] and report the solution on eval_R
-                           instead of the solver's own mesh
-                           (bounce_vgeneral_phi_v2.reference_profile passes
-                           the kept bounce's grid, which is also its seed
-                           grid; both profiles then share the outer
-                           radius and are tabulated identically)
+      R_seed, phi_seed     the CT-bounce (the seed), primed frame
+      pot_prime            the PrimedPotential: V', grad' V', H'
+      tol                  the tolerance of the solve
+      eval_R               for the reference solve: the grid R of the kept
+                           bounce, which is then also the seed; the solve
+                           keeps its endpoint r_max = eval_R[-1] and returns
+                           the profile on eval_R, not on its own grid
     Returned keys
-      R, phi_b, S_E              the polished bounce and its O(4) action
+      R, phi_b, S_E              the polished bounce on its grid, its action
       success, status, message   solve_bvp's verdict
-      niter, nodes, rms_max      mesh-refinement passes, final mesh size,
-                                 worst relative collocation residual
-      tol, m_min, r_W            tolerance, lightest FV mass of the
-                                 channels the bounce acts on, wall radius
-      r_max                      the solve radius, the end of the returned
-                                 grid R
-      solve_seconds              solve wall-clock time, seconds
+      niter, nodes, rms_max      the number of refinement passes of the grid,
+                                 of grid nodes, the largest relative residual
+                                 on a grid interval
+      tol, m_min, r_w            the tolerance; m_min and the bubble wall
+                                 radius r_w of the seed, computed before the
+                                 solve
+      r_max                      the radial grid endpoint, R[-1]
+      solve_seconds              the time of the solve, seconds
     """
     R_seed = np.asarray(R_seed, float)
     phi_seed = np.asarray(phi_seed, float)
     N = pot_prime.N
 
-    # solve_bvp puts the singular point of its term S y / (r - a) at a = x[0],
-    # so a seed grid that started at a small POSITIVE radius would silently
-    # solve d^2phi/dr^2 + 3/(r - a) dphi/dr = dV, a different equation.
-    # CosmoTransitions sets its first radius to exactly 0, so this is a guard,
-    # not a branch.
+    # GUARD BOUNCE-POLISH (aborts): the seed grid must start at r = 0 exactly.
+    # solve_bvp puts the singular point of S y / (r - a) at the first node a;
+    # a > 0 would solve the equation with 3/(r - a) in place of 3/r.  The
+    # CT-bounce grid starts at r = 0.
     if R_seed[0] != 0.0:
         raise RuntimeError(
             f'[ABORT BOUNCE-POLISH] the seed grid starts at '
-            f'r = {R_seed[0]!r}, not exactly 0.  scipy.integrate.solve_bvp places '
+            f'r = {R_seed[0]:g}, not exactly 0.  scipy.integrate.solve_bvp places '
             f'its singular point at x[0], so the polish would silently solve '
-            f'the O(4) equation about r = {R_seed[0]!r} instead of the origin.')
+            f'the O(4) equation about r = {R_seed[0]:g} instead of the origin.')
 
-    # ---- the solve radius r_max, where the tail condition is
-    #      imposed and the grid R ends: the seed's wall radius r_W plus a
-    #      fixed number of decay lengths 1/m_min of the lightest channel
-    #      the bounce acts on (polish_r_max); the reference solve (eval_R
-    #      given) reuses the kept profile's radius eval_R[-1] --------------
+    # ---- (1) the radial grid endpoint r_max, where the Robin condition is
+    #      imposed: K decay lengths 1/m_min past the bubble wall radius r_w of
+    #      the seed, and at least the end of the seed grid; the reference
+    #      solve (eval_R given) keeps the endpoint of the kept grid ---------
     m_min = fv_mass_min(pot_prime, phi_seed)
-    r_W = wall_radius(R_seed, phi_seed)
-    r_max = (polish_r_max(R_seed[-1], m_min, r_W) if eval_R is None
-             else float(eval_R[-1]))
+    r_w = wall_radius(R_seed, phi_seed)
+    if eval_R is None:
+        r_max = float(max(R_seed[-1], r_w + POLISH_DECAY_LENGTHS_PAST_WALL / m_min))
+    else:
+        r_max = float(eval_R[-1])
 
-    # ---- initial guess: the seed profile, padded at the false vacuum over
-    #      the extended stretch (the true profile there is exponentially
-    #      small, so a flat pad is a good guess and solve_bvp refines it) ----
+    # ---- (2) the first guess: the seed on its grid, extended to r_max with
+    #      phi_b = 0, the false vacuum (the bounce is exponentially small
+    #      there) ------------------------------------------------------------
     r_guess = R_seed
     phi_guess = phi_seed
     if r_max > R_seed[-1]:
-        # one guess node per 1/(4 m_min) of extension, at least two: ample for
-        # a guess the solver refines, and proportional to the extension, so a
-        # sliver of extension gets only a few nodes; the filter below drops a
-        # node that rounds onto R_seed[-1] (solve_bvp raises from inside itself
-        # on a guess mesh that is not strictly increasing)
+        # n_pad radii r_pad beyond the seed grid, 4 per decay length 1/m_min
+        # and at least 2; a radius that rounds onto R_seed[-1] is dropped,
+        # because solve_bvp needs strictly increasing radii
         n_pad = max(2, int(np.ceil(4.0 * m_min * (r_max - R_seed[-1]))))
-        pad = np.linspace(R_seed[-1], r_max, n_pad + 1)[1:]
-        pad = pad[pad > R_seed[-1]]
-        r_guess = np.concatenate([R_seed, pad])
-        phi_guess = np.vstack([phi_seed, np.zeros((pad.size, N))])
-    # the guess state y = [phi, dphi/dr], dphi/dr by finite differences of the
-    # guess profile; scipy's layout (2N, m): rows = components, columns = nodes
+        r_pad = np.linspace(R_seed[-1], r_max, n_pad + 1)[1:]
+        r_pad = r_pad[r_pad > R_seed[-1]]
+        r_guess = np.concatenate([R_seed, r_pad])
+        phi_guess = np.vstack([phi_seed, np.zeros((r_pad.size, N))])
+    # the first guess of y = [phi_b, dphi_b/dr], the slope by finite differences
     guess_state = np.vstack([phi_guess.T, np.gradient(phi_guess, r_guess, axis=0).T])
 
-    # ---- THE SOLVE: solve_bvp refines the guess mesh and drives the
-    #      collocation residual of the full coupled system below tol by
-    #      Newton steps with the analytic Jacobian (_bvp_system); sol.sol
-    #      is the converged profile, tabulated below -----------------------
-    fun, fun_jac, bc, bc_jac, S = _bvp_system(pot_prime, r_max)
+    # ---- (3) the solve ------------------------------------------------------
+    fun, fun_jac, bc, bc_jac, S_matrix = _bvp_system(pot_prime, r_max)
+
+    # GUARD BOUNCE-UNITS (aborts): on the first guess the largest slope
+    # |dphi_b/dr| or the largest force |grad' V'| (which sets the size of
+    # d^2phi_b/dr^2) is below sqrt(tol).  In a model written in such units
+    # (masses and fields far below 1) tol (1 + |dy/dr|) is an absolute
+    # tolerance, loose against the size of the equation, and solve_bvp would
+    # report an inaccurate bounce as converged.
+    f_guess = np.abs(fun(r_guess, guess_state))
+    largest_slope, largest_force = f_guess[:N].max(), f_guess[N:].max()
+    if min(largest_slope, largest_force) < np.sqrt(tol):
+        raise RuntimeError(
+            f'[ABORT BOUNCE-UNITS] on the seed the largest slope |dphi_b/dr| '
+            f"is {largest_slope:.2e} and the largest force |grad' V'| is "
+            f'{largest_force:.2e}; the smaller one is below sqrt(tol) = '
+            f'{np.sqrt(tol):.1e}.  solve_bvp measures its residual against '
+            f'tol (1 + |dy/dr|), y = [phi_b, dphi_b/dr]: in these units tol = '
+            f'{tol:g} is an absolute tolerance, loose against the size of the '
+            f'equation, and the solve would barely refine the radial grid of '
+            f'the seed, stop its Newton iteration early and report the '
+            f'inaccurate profile as converged.  Enter the model in units of a '
+            f'mass Lambda that makes its masses of order one (lnD_ren in the '
+            f'original units is the computed value minus 8 ln Lambda).')
+
+    # solve_bvp corrects the whole profile at once (Newton steps on the
+    # collocation equations, with the exact Jacobians) and refines its radial
+    # grid (adds nodes where the residual is large), until the residuals of
+    # the equation and of the boundary conditions are below tol
     t0 = time.perf_counter()
-    sol = solve_bvp(fun, bc, r_guess, guess_state, S=S, fun_jac=fun_jac, bc_jac=bc_jac,
+    sol = solve_bvp(fun, bc, r_guess, guess_state, S=S_matrix, fun_jac=fun_jac, bc_jac=bc_jac,
                     tol=tol, max_nodes=POLISH_MAX_NODES)
     solve_seconds = time.perf_counter() - t0
 
-    # ---- the profile and its action: the production solve keeps its whole
-    #      converged mesh on [0, r_max] -- the radial grid R of every later
-    #      stage -- the reference solve reports on eval_R (see the argument
-    #      list); S_E is the O(4) action of the tabulated profile -----------
-    R_out = np.asarray(sol.x if eval_R is None else eval_R, float)
-    y_out = sol.sol(R_out)
-    # y = [phi_b, dphi_b/dr] from scipy's layout (2N, m) back to (m, N)
-    phi_b, dphi_b = y_out[:N].T, y_out[N:].T
+    # ---- (4) the polished bounce on the final grid sol.x of the solve, the
+    #      radial grid R of every later stage (the reference solve: on eval_R),
+    #      and its action S_E; sol.sol(r) is the solution y at any radius r --
+    R = np.asarray(sol.x if eval_R is None else eval_R, float)
+    y = sol.sol(R)
+    phi_b, dphi_b = y[:N].T, y[N:].T
     return dict(
-        R=R_out,
+        R=R,
         phi_b=phi_b,
-        S_E=action_O4(R_out, phi_b, pot_prime, dphi_b),
+        S_E=action_O4(R, phi_b, pot_prime, dphi_b),
         success=bool(sol.success),
         status=int(sol.status),
         message=str(sol.message),
@@ -324,7 +296,7 @@ def bvp_polish(R_seed, phi_seed, pot_prime, tol=POLISH_TOL, eval_R=None):
         nodes=int(sol.x.size),
         rms_max=float(np.max(sol.rms_residuals)),
         tol=float(tol),
-        m_min=m_min, r_W=r_W,
+        m_min=m_min, r_w=r_w,
         r_max=r_max,
         solve_seconds=solve_seconds,
     )

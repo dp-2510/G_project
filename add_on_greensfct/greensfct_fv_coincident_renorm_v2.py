@@ -1,45 +1,27 @@
 #!/usr/bin/env python3
-"""greensfct_fv_coincident_renorm_v2.py -- the RENORMALISED coincident
-false-vacuum matrix [G0_fv_ren_addback]_ij (dim reg + MSbar) at ONE s^2
-(add-on README tree: level 2, branch (g): it needs only the bounce):
+"""greensfct_fv_coincident_renorm_v2.py -- first finite addback term, MSbar.
 
-    python3 greensfct_fv_coincident_renorm_v2.py --s2 <s2>
-    python3 greensfct_fv_coincident_renorm_v2.py --s2 <s2> --mu <scale>
+[G^(0)_{dim-reg,MSbar}(x, x, s2)]_ij at one s2, add-on (run by hand): the
+MSbar value of the zeroth Dyson term, the free coincident Green's function,
 
-READS   bounce_data_<tag>.npz (level 1): m2, mu = sum_i m_i and the field
-        names (load_background) -- no engine, no h-ODE; tau_fin_fv from the
-        tadpole add-back stage (addback_tadpole_vgeneral_phi_v2).
-WRITES  greensfct_fv_coincident_renorm_v2_<tag>_s2<v>.npz:
-        G0_fv_ren_addback (N, N), kappa_i (N,), s2, mu (the thin-wall
-        crosschecks read its mu, --run-npz).  The end product takes the
-        function, not the file: greensfct_coincident_renorm_v2.py imports
-        fv_coincident_renorm_matrix below as its Dyson-order-0 add-back
-        G0_fv_ren_addback.
+    [G0_fv_ren_addback_matrix]_ij = delta_ij tau_fin_fv(kappa_i^2),
+    tau_fin_fv(W^2)        = W^2/(16 pi^2) [ln(W^2/mu^2) - 1],
+    kappa_i^2              = m_i^2 + s2:
 
-THE OBJECT.  The divergent coincident FV sum (the exhibit of
-greensfct_fv_coincident_v2.py) is, in momentum space, the free
-one-propagator loop per channel, Int d^4l/(2pi)^4 1/(l^2 + kappa_i^2); what
-dim reg + MSbar leaves of it is the closed form
+what dimensional regularization and the MSbar scheme leave of the loop
+Int d^4p/(2 pi)^4 1/(p^2 + kappa_i^2), at the renormalization scale
+mu = sum_i m_i (or --mu).  It is diagonal and does not depend on r.
+greensfct_coincident_renorm_v2.py adds it to G_ren through
+fv_coincident_renorm_matrix, after its sum over the partial waves has left
+out the free wave of every partial wave.  It does not enter lnD_ren: the
+determinant is the ratio det M / det M^v, in which the free term cancels.
 
-    tau_fin_fv(W^2) = W^2/(16 pi^2) [ln(W^2/mu^2) - 1],
+    python3 greensfct_fv_coincident_renorm_v2.py --s2 <s2> [--mu <mu>]
 
-and the renormalised coincident FV matrix is its diagonal at the SHIFTED
-channel masses:
-
-    [G0_fv_ren_addback]_ij = delta_ij tau_fin_fv(kappa_i^2),
-                             kappa_i^2 = m_i^2 + s^2.
-
-This is the Dyson-order-0 add-back of G_ren: greensfct_coincident_renorm_v2.py
-leaves the free waves out of its wave sum one by one (divergent and finite
-part together), and this matrix restores the finite part once, in closed
-form.
-
-It never enters lnD_ren: lnD is the log of det M / det M_FV, in which this
-free term cancels (and, constant in x, its spacetime integral would be
-proportional to the volume).  The tadpole add-back of the determinant,
-A1_fin = sum_i M_i tau_fin_fv(m_i^2), uses the same function at the
-unshifted masses, weighted by the tadpole moments M_i: that is the traced,
-s2-integrated Born-order-1 add-back, not this matrix.
+READS   bounce_data_<tag>.npz (m_i^2, mu); tau_fin_fv of the tadpole addback
+        (addback_tadpole_vgeneral_phi_v2).
+WRITES  greensfct_fv_coincident_renorm_v2_<tag>_s2<v>.npz: G0_fv_ren_addback_matrix
+        (N, N), kappa_i (N,), s2, mu.
 """
 import argparse
 
@@ -48,16 +30,11 @@ import numpy as np
 from greensfct_toolbox_v2 import (add_greensfct_cli, resolve_bounce,
                                   check_cli, save_greensfct_npz)
 from pipeline_helpers_vgeneral_phi_v2 import load_background, s2_filetag
-# tau_fin_fv(W2, mu), defined with the tadpole add-back; here it is
-# evaluated at the shifted masses kappa_i^2
 from addback_tadpole_vgeneral_phi_v2 import tau_fin_fv
 
 
 def fv_coincident_renorm_matrix(kappa_i, mu):
-    """The renormalised coincident FV matrix (N, N):
-    delta_ij tau_fin_fv(kappa_i^2) -- the Dyson-order-0 add-back,
-    diagonal in the field channels and r-independent."""
-    kappa_i = np.asarray(kappa_i, float)
+    """G0_fv_ren_addback_matrix = delta_ij tau_fin_fv(kappa_i^2), shape (N, N)."""
     return np.diag(tau_fin_fv(kappa_i**2, mu))
 
 
@@ -65,8 +42,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_greensfct_cli(ap, need_r_grid=False)      # the matrix is r-independent
     ap.add_argument('--mu', type=float, default=None,
-                    help='MSbar scale (default: the pipeline scale '
-                         'mu = sum_i m_i from the background)')
+                    help='renormalization scale mu (default mu = sum_i m_i)')
     args = ap.parse_args()
 
     bounce_npz = resolve_bounce(args)
@@ -74,20 +50,17 @@ def main():
     background = load_background(bounce_npz)
     check_cli(args, background)
     mu = float(args.mu) if args.mu is not None else float(background['mu'])
-    kappa_i = np.sqrt(background['m2'] + args.s2)      # sqrt(m_i^2 + s2)
+    kappa_i = np.sqrt(background['m2'] + args.s2)
 
-    G0_fv_ren_addback = fv_coincident_renorm_matrix(kappa_i, mu)
-    print(f'[GF-ADDON] RENORMALISED coincident FV matrix:  s2={args.s2:g}  '
-          f'mu={mu:g}  diag tau_fin_fv(kappa_i^2) = '
-          f'{np.array2string(np.diag(G0_fv_ren_addback), precision=6)}')
-    print('[NOTE] this term never enters lnD_ren: the determinant is the '
-          'RATIO to the FV determinant (tau_fin_fv cancels identically) and '
-          'the constant would multiply the infinite volume.')
+    G0_fv_ren_addback_matrix = fv_coincident_renorm_matrix(kappa_i, mu)
+    print(f'[GF-ADDON] first finite addback term:  s2={args.s2:g}  mu={mu:g}  '
+          f'tau_fin_fv(kappa_i^2) = '
+          f'{np.array2string(np.diag(G0_fv_ren_addback_matrix), precision=6)}')
 
     out = (f'greensfct_fv_coincident_renorm_v2_{args.tag}'
            f'_s2{s2_filetag(args.s2)}.npz')
     save_greensfct_npz(f'{args.data_dir}/{out}', bounce_npz, background,
-                G0_fv_ren_addback=G0_fv_ren_addback,
+                G0_fv_ren_addback_matrix=G0_fv_ren_addback_matrix,
                 kappa_i=kappa_i, s2=args.s2, mu=mu)
 
 

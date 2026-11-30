@@ -1,72 +1,39 @@
 #!/usr/bin/env python3
-"""greensfct_off_coincident_radial_v2.py -- the radial Green's-function
-matrix [G_n(r, r', s^2)]_ij of ONE wave n at ONE s^2, both from the command
-line; add-on README tree: level 2, branch (f) (needs only the bounce), and
-the ONE assembly of a wave (build_G_n) that every off-coincident code of the
-folder reuses:
+"""greensfct_off_coincident_radial_v2.py -- radial off-coincident Green's function.
+
+[G_n(r, r', s2)]_ij of one partial wave n at one s2 (add-on, run by hand):
 
     python3 greensfct_off_coincident_radial_v2.py --s2 <s2> --n <n>
 
-READS   bounce_data_<tag>.npz (stage 0, level 1) through load_background --
-        the radial grid R, the bounce phi_b, the channel masses m2 and the
-        interaction Hessian U_int(r) = H'(phi_b(r)) - diag(m2) -- on which the
-        production h-ODE engine is built (background_and_engine).  The two
-        h-branches of the wave are solved by that engine (solve_branches ->
-        GreensFunction.branch_objects); this code only assembles.
+With nu = n + 1 and kappa_i = sqrt(m_i^2 + s2), the fundamental matrices of
+the - branch (regular at r = 0) and of the + branch (decaying at r -> inf),
 
-WRITES  greensfct_off_coincident_radial_v2_<tag>_n<n>_s2<v>.npz in
-        --data-dir (the npz carries THIS code's name) with
-        r_grid (nr,), G_n (nr, nr, N, N)  [axes: r, r', i, j],
-        C (N,N), kappa_i (N,), n, s2, coincident_sym_dev (the continuity
-        meter), and -- for the plot layer, which must not solve --
-        the two h-branches h_minus, h_plus (nr, N, N) and the free Bessel
-        solutions B^pm they dress, stored as their logarithms
-        log_B_minus_fv = log[I_nu(kappa_i r)/r], log_B_plus_fv = log[K_nu(kappa_i r)/r]
-        (nr, N) (the bare functions overflow float64 at small r for large nu).
-        Read by plot_greensfct_off_coincident_radial_v2, plot_h_functions_v2
-        and plot_fv_free_modes_v2, and in the thin-wall test by
-        thinwall_greensfct_off_coincident_radial_v2 (--pipeline-npz).
-        build_G_n is imported by greensfct_off_coincident_v2 and
-        greensfct_off_coincident_vs_theta_v2 (their wave sums) and by
-        test_greensequation/greens_equation_test_vgeneral_phi_v2.
+    phi^pm_{ia}(r) = B^pm_i(r) [delta_ia + h^pm_{ia}(r)],
+    B^-_i(r) = I_nu(kappa_i r)/r,   B^+_i(r) = K_nu(kappa_i r)/r,
 
-HOW     THE MASTER FORMULA (the radial Green's function from the two h-branches): the
-free Bessel solutions B^-_i(r) = I_nu(kappa_i r)/r (regular at r = 0) and
-B^+_i(r) = K_nu(kappa_i r)/r (decaying), dressed into the basis-function
-matrices Phi^pm[i,a](r) = B^pm_i(r) [1+h^pm(r)]_ia (component i, basis
-function a), matched through C^-1; with nu = n+1, kappa_i = sqrt(m_i^2 + s^2),
+and their constant Wronskian C_ab = r^3 W_ab = delta_ab + h^-_{ab}(inf) give
 
-  r > r':  [G_n]_ij = sum_ab Phi^+[i,a](r) [C^-1]_ba Phi^-[j,b](r')
-                    = K_nu(kappa_i r) I_nu(kappa_j r') / (r r')
-                        * sum_ab [1+h^+(r)]_ia [C^-1]_ba [1+h^-(r')]_jb
-  r < r':  [G_n]_ij = sum_ab Phi^-[i,a](r) [C^-1]_ab Phi^+[j,b](r')
-                    = I_nu(kappa_i r) K_nu(kappa_j r') / (r r')
-                        * sum_ab [1+h^-(r)]_ia [C^-1]_ab [1+h^+(r')]_jb
+    r > r':  [G_n(r, r', s2)]_ij = sum_ab phi^+_{ia}(r) [C^-1]_ba phi^-_{jb}(r')
+    r < r':  [G_n(r, r', s2)]_ij = sum_ab phi^-_{ia}(r) [C^-1]_ab phi^+_{jb}(r')
 
-  (in both terms the '-' label sits in the FIRST slot of C^-1, the '+' label
-  in the SECOND: bracket_outer_pairs / bracket_inner_pairs);
-  C[a, b] = r^3 sum_i (Phi^+[i,a] Phi^-[i,b]' - Phi^+[i,a]' Phi^-[i,b]), the
-  constant Wronskian of the two branches (the same at every r), evaluated
-  at r_max where h^+ = h^+' = 0:
-      C[a, b] = delta_ab + h^-[a, b](r_max)
-                + r_max I_nu K_nu(kappa_a r_max) h^-'[a, b](r_max)
-              = delta_ab + h^-[a, b](r -> inf)   (U_int = 0 beyond r_max);
-  det C(n, s2) = 0 exactly when -s2 is an eigenvalue of wave n.
+(build_G_n).  The second line is the first with (r, i) and (r', j) exchanged,
+so the reciprocity [G_n(r, r')]_ij = [G_n(r', r)]_ji holds by construction for
+r != r'; at r = r' it is the continuity of G_n (coincident_symmetry_dev).
+G_n is not projected: for n = 0, 1 it contains the negative mode and the zero
+mode contribution phi^f_i(r) phi^f_j(r')/(omega^2_{n,0} + s2), which
+greensfct_dangerous_modes_v2.py computes on the same grid.  At s2 = -omega^2 of
+an eigenvalue of the wave, det C(n, s2) = 0 and G_n has a pole: the code aborts
+there (solve_branches).
 
-The r < r' term is the r > r' term with (r, i) and (r', j) exchanged, so the
-reciprocity [G_n(r,r')]_ij = [G_n(r',r)]_ji holds by construction off the
-equal-radius slice.  What the two terms must still satisfy is continuity at
-r' = r, i.e. a symmetric equal-radius slice [G_n(r,r)]_ij = [G_n(r,r)]_ji;
-it holds when C is the Wronskian of the two branches, and
-coincident_symmetry_dev measures it.  The overall normalisation of C is
-fixed by the unit source (derivative jump), tested by
-test_greensequation/greens_equation_test_vgeneral_phi_v2.py (S_bulk + S_jump = 1).
-
-THE OBJECT IS THE FULL RESOLVENT of the wave: for the two dangerous waves
-n = 0, 1 it contains the pole term u_i(r) u_j(r')/(omega^2 + s^2) of the
-negative mode / the translation zero mode (exhibited separately by
-greensfct_dangerous_modes_v2.py on this same grid); at s2 = -omega^2 itself
-solve_branches aborts.
+READS   the bounce file (--bounce-npz) through load_background: R, m_i^2 and
+        U_int(r) = H'(phi_b(r)) - diag(m_i^2), on which the h-ODE engine solves
+        the two branches.
+WRITES  greensfct_off_coincident_radial_v2_<tag>_n<n>_s2<v>.npz: r_grid (nr,),
+        G_n_matrix (nr, nr, N, N) [axes r, r', i, j], C_matrix, kappa_i, n, s2,
+        coincident_sym_dev (coincident_symmetry_dev), the stamps bounce_sha,
+        potential_id, code_version, and for the figures h_minus_matrix, h_plus_matrix
+        (nr, N, N) and log_B_minus_fv = ln B^-_i(r), log_B_plus_fv = ln B^+_i(r)
+        (nr, N) (B^pm themselves leave the float64 range at small r for large nu).
 """
 import argparse
 
@@ -77,76 +44,80 @@ from greensfct_toolbox_v2 import (add_greensfct_cli, background_and_engine, radi
                                   solve_branches, log_bessel_tables,
                                   check_cli)
 # the toolbox import above is what puts computation/ on sys.path
-from pipeline_helpers_vgeneral_phi_v2 import (bracket_outer_pairs,
-                                              bracket_inner_pairs, radius_first,
-                                              s2_filetag)
+from pipeline_helpers_vgeneral_phi_v2 import radius_first, s2_filetag
 
 
 def build_G_n(engine, n, s2, r_grid):
-    """Assemble [G_n(r,r',s^2)]_ij on r_grid x r_grid (the master formula of
-    the docstring) from ONE solve_branches call.  Returns
-    (G_n, branch_objects, log_B_minus_fv, log_B_plus_fv): the matrix (nr, nr, N, N)
-    [axes r, r', i, j], the outer term on r >= r' and the inner term on
-    r < r'; the solve_branches dict it was built from; and the logarithms of
-    the free Bessel solutions B^- and B^+ the h-branches dress, (nr, N) each."""
+    """[G_n(r, r', s2)]_ij on r_grid x r_grid, shape (nr, nr, N, N) [axes r, r', i, j],
+    from one solve of the two branches at (n, s2), written as
+
+        r >= r':  B^+_i(r) B^-_j(r') sum_ab [delta_ia + h^+_{ia}(r)] [C^-1]_ba [delta_jb + h^-_{jb}(r')]
+        r <  r':  B^-_i(r) B^+_j(r') sum_ab [delta_ia + h^-_{ia}(r)] [C^-1]_ab [delta_jb + h^+_{jb}(r')]
+
+    (the first line is used at r = r' too, where the two agree).  Returns
+    (G_n_matrix, branch_objects, log_B_minus_fv, log_B_plus_fv): G_n_matrix, the dict of
+    GreensFunction.branch_objects it was built from, and ln B^-_i(r), ln B^+_i(r),
+    shape (nr, N) each."""
     branch_objects = solve_branches(engine, n, s2, r_grid)
     logI, logK = log_bessel_tables(branch_objects['nu'], branch_objects['kappa_i'],
                                    r_grid)                                  # (N, nr) each
-
-    # the free Bessel solutions in log space (the master formula is the product
-    # B^+_i(r) B^-_j(r') outer / B^-_i(r) B^+_j(r') inner, times the bracket):
-    #   log B^-_i(r) = log I_nu(kappa_i r) - log r,  log B^+_i(r) = log K_nu(kappa_i r) - log r
-    # laid out (radius, channel) by radius_first
+    # ln B^-_i(r) = ln I_nu(kappa_i r) - ln r,  ln B^+_i(r) = ln K_nu(kappa_i r) - ln r,
+    # as [radius, field component] (radius_first)
     log_B_minus_fv = radius_first(logI) - np.log(r_grid)[:, None]              # (nr, N)
     log_B_plus_fv = radius_first(logK) - np.log(r_grid)[:, None]
 
-    # the two numerical bracket stacks (one per orientation of r vs r'):
-    #   outer (r > r'):  sum_ab [1+h^+(r)]_ia [C^-1]_ba [1+h^-(r')]_jb
-    #   inner (r < r'):  sum_ab [1+h^-(r)]_ia [C^-1]_ab [1+h^+(r')]_jb
-    one_plus_h_plus = branch_objects['one_plus_h_plus']                      # (nr, N, N)
-    one_plus_h_minus = branch_objects['one_plus_h_minus']                     # (nr, N, N)
-    bracket_out = bracket_outer_pairs(one_plus_h_plus, branch_objects['C_inv'], one_plus_h_minus)  # (nr, nr, N, N)
-    bracket_in = bracket_inner_pairs(one_plus_h_minus, branch_objects['C_inv'], one_plus_h_plus)
+    # the sums over a, b of the two lines ('outer': r >= r', r the outer radius;
+    # 'inner': r < r').  np.einsum sums over the letters that do not stand after
+    # '->': r, s are the radii r, r'; i, j the field components; a, b the
+    # basisfunctions.  optimize=True only lets numpy multiply the three factors
+    # two at a time, which is faster.
+    one_plus_h_plus_matrix = branch_objects['one_plus_h_plus_matrix']         # (nr, N, N)
+    one_plus_h_minus_matrix = branch_objects['one_plus_h_minus_matrix']       # (nr, N, N)
+    G_matrix_outer = np.einsum('ria,ba,sjb->rsij', one_plus_h_plus_matrix,    # (nr, nr, N, N)
+                               branch_objects['C_inv_matrix'], one_plus_h_minus_matrix,
+                               optimize=True)
+    G_matrix_inner = np.einsum('ria,ab,sjb->rsij', one_plus_h_minus_matrix,
+                               branch_objects['C_inv_matrix'], one_plus_h_plus_matrix,
+                               optimize=True)
 
-    # the products of the free solutions in log space, on (r, r', i, j):
-    #   outer:  log B^+_i(r) + log B^-_j(r')        inner:  log B^-_i(r) + log B^+_j(r')
-    # Where each one is used (outer for r >= r', inner for r < r') it cannot
-    # overflow: it is at most I_nu K_nu (< 1/(2 nu)) at the smaller radius
-    # times the channel ratio I_nu(kappa_j .)/I_nu(kappa_i .), which the
-    # engine's BESSEL-RATIO guard keeps below exp(BESSEL_LOG_RATIO_MAX) for
-    # every pair in one block of U_int (engine.same_block); -log(r r') adds at
-    # most 2 |log r_start|.  A pair in different blocks is not coupled (G_n is
-    # zero there, its bracket entry round-off): its weight is set to 0
-    # (exp(-inf)).  The unused corner (K at small r times I at large r) may
-    # overflow to inf; np.where discards it.
-    log_fv_weight_outer = np.where(engine.same_block, log_B_plus_fv[:, None, :, None]
-                                + log_B_minus_fv[None, :, None, :], -np.inf)
-    log_fv_weight_inner = np.where(engine.same_block, log_B_minus_fv[:, None, :, None]
-                                + log_B_plus_fv[None, :, None, :], -np.inf)
-    outer_mask = (r_grid[:, None] >= r_grid[None, :])   # r >= r' (at r = r' both terms agree)
-    with np.errstate(over='ignore'):                    # the unused corner
-        G_n = np.where(outer_mask[:, :, None, None],
-                       np.exp(log_fv_weight_outer) * bracket_out,
-                       np.exp(log_fv_weight_inner) * bracket_in)
-    return G_n, branch_objects, log_B_minus_fv, log_B_plus_fv
+    # the free factors B^+_i(r) B^-_j(r') (outer) and B^-_i(r) B^+_j(r') (inner),
+    # formed from their logarithms.  On its own triangle each product is at most
+    # 1/(2 nu r r') times the ratio I_nu(kappa_j r_<)/I_nu(kappa_i r_<) (outer) or
+    # its inverse (inner), which the engine's GUARD BESSEL-RATIO keeps below
+    # exp(BESSEL_LOG_RATIO_MAX) for every pair that U_int couples
+    # (engine.same_block_matrix).  A pair that U_int does not couple has
+    # [G_n]_ij = 0 (its entry of G_matrix_outer, G_matrix_inner is round-off):
+    # its factor is set to 0 (ln = -inf).  On the other triangle a product may
+    # overflow to inf; np.where drops it.
+    log_fv_weight_matrix_outer = np.where(engine.same_block_matrix,
+                                          log_B_plus_fv[:, None, :, None]
+                                          + log_B_minus_fv[None, :, None, :], -np.inf)
+    log_fv_weight_matrix_inner = np.where(engine.same_block_matrix,
+                                          log_B_minus_fv[:, None, :, None]
+                                          + log_B_plus_fv[None, :, None, :], -np.inf)
+    outer_mask = (r_grid[:, None] >= r_grid[None, :])   # r >= r'
+    with np.errstate(over='ignore'):                    # no warning for that inf
+        G_n_matrix = np.where(outer_mask[:, :, None, None],
+                              np.exp(log_fv_weight_matrix_outer) * G_matrix_outer,
+                              np.exp(log_fv_weight_matrix_inner) * G_matrix_inner)
+    return G_n_matrix, branch_objects, log_B_minus_fv, log_B_plus_fv
 
 
-def coincident_symmetry_dev(G_n):
-    """The continuity meter of an assembled G_n.
-    At r' = r the two terms of the master formula must agree,
-    Phi^+ C^-T Phi^-T = Phi^- C^-1 Phi^+T, and the second is the transpose
-    of the first, so continuity IS the symmetry of the equal-radius slice
-    [G_n(r,r)]_ij = [G_n(r,r)]_ji.  It holds when C is the Wronskian of the
-    two branches the brackets are built from (value AND slope of h^- at
-    r_max); an overall factor of C leaves it unchanged (the unit jump fixes
-    that factor), and at N = 1 the slice is a single number, so the meter
-    reads 0.  Returns the largest |[G_n(r,r)]_ij - [G_n(r,r)]_ji| on the
-    grid, at each radius relative to the largest entry of G_n(r,r) there."""
-    idx = np.arange(G_n.shape[0])
-    G_n_coinc = G_n[idx, idx]                                  # (nr, N, N): r' = r
-    asymmetry = np.abs(G_n_coinc - np.einsum('aij->aji', G_n_coinc))
-    return float(np.max(np.max(asymmetry, axis=(1, 2))
-                        / np.max(np.abs(G_n_coinc), axis=(1, 2))))
+def coincident_symmetry_dev(G_n_matrix):
+    """The continuity check of G_n at r' = r.  There the two lines of build_G_n
+    must agree, phi^+ (C^-1)^T (phi^-)^T = phi^- C^-1 (phi^+)^T, and the second
+    is the transpose of the first, so continuity is the symmetry
+    [G_n(r, r)]_ij = [G_n(r, r)]_ji.  It holds when C is the Wronskian of the two
+    branches G_matrix_outer and G_matrix_inner are built from (value and slope of h^- at
+    r_max); an overall factor of C leaves it unchanged (that factor is fixed by the jump
+    -1/r'^3 of d[G_n(r, r')]_ii/dr at r = r', the Green's equation), and at
+    N = 1 the check reads 0.  Returns the largest |[G_n(r, r)]_ij - [G_n(r, r)]_ji|
+    on the grid, at each radius relative to the largest entry of G_n(r, r) there."""
+    G_n_matrix_coinc = np.einsum('rrij->rij', G_n_matrix)                    # (nr, N, N): r' = r
+    # 'rij->rji' transposes the N x N matrix at every radius
+    asymmetry_matrix = np.abs(G_n_matrix_coinc - np.einsum('rij->rji', G_n_matrix_coinc))
+    return float(np.max(np.max(asymmetry_matrix, axis=(1, 2))
+                        / np.max(np.abs(G_n_matrix_coinc), axis=(1, 2))))
 
 
 def main():
@@ -162,19 +133,21 @@ def main():
     print(f'[GF-ADDON] radial off-coincident G_n:  n={args.n}  s2={args.s2:g}'
           f'  N={engine.N}  grid {len(r_grid)} points on '
           f'[{r_grid[0]:.4g}, {r_grid[-1]:.4g}]')
-    G_n, branch_objects, log_B_minus_fv, log_B_plus_fv = build_G_n(engine, args.n, args.s2, r_grid)
-    coincident_sym_dev = coincident_symmetry_dev(G_n)
-    print(f'[CHECK] continuity at r\' = r, max|G_ij(r,r) - G_ji(r,r)| / '
-          f'max|G(r,r)| = {coincident_sym_dev:.3e} (tests C as the Wronskian '
+    G_n_matrix, branch_objects, log_B_minus_fv, log_B_plus_fv = build_G_n(engine, args.n, args.s2,
+                                                                          r_grid)
+    coincident_sym_dev = coincident_symmetry_dev(G_n_matrix)
+    print(f'[CHECK] continuity at r\' = r, max over r of max_ij|G_ij(r,r) - G_ji(r,r)| / '
+          f'max_ij|G_ij(r,r)| = {coincident_sym_dev:.3e} (tests C as the Wronskian '
           f'of the two branches; identically 0 at N = 1)')
 
     out = (f'greensfct_off_coincident_radial_v2_{args.tag}_n{args.n}'
            f'_s2{s2_filetag(args.s2)}.npz')
     save_greensfct_npz(f'{args.data_dir}/{out}', bounce_npz, background,
-                r_grid=r_grid, G_n=G_n, C=branch_objects['C'], kappa_i=branch_objects['kappa_i'],
-                n=args.n, s2=args.s2,
+                r_grid=r_grid, G_n_matrix=G_n_matrix, C_matrix=branch_objects['C_matrix'],
+                kappa_i=branch_objects['kappa_i'], n=args.n, s2=args.s2,
                 coincident_sym_dev=coincident_sym_dev,
-                h_minus=branch_objects['h_minus'], h_plus=branch_objects['h_plus'],
+                h_minus_matrix=branch_objects['h_minus_matrix'],
+                h_plus_matrix=branch_objects['h_plus_matrix'],
                 log_B_minus_fv=log_B_minus_fv, log_B_plus_fv=log_B_plus_fv)
 
 

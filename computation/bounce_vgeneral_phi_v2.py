@@ -1,117 +1,68 @@
 #!/usr/bin/env python3
-"""bounce_vgeneral_phi_v2.py -- Level 1, driver stage 0: the O(4) bounce
-phi_b(r) of every downward vacuum pair of the potential, the mode census of
-its waves n = 0 and n = 1, and the ONE selected bounce every later level
-reads.
+"""bounce_vgeneral_phi_v2.py -- stage 0: the vacua of the potential, and the
+bounce phi_b(r) between two of them with its mode census.
 
-READS   the model from the command line (--fields, --couplings -> params,
-        potential_vgeneral_phi_v2.couplings_to_params) and the vacuum
-        catalogue from find_all_minima (level 0, in memory); on a resume, its
-        own earlier outputs below, checked against that model and reused (a
-        file of another potential stops the run: one data folder holds the
-        bounces of ONE potential).
-WRITES  bounce_gen/bounce_data_F<i>_T<j>.npz, one per pair (bounce_gallery
-        draws each one into gallery/: bounce_<name>_profiles.png, the
-        primed profiles phi_b with S_E in the legend, and for two
-        or three fields bounce_<name>_potential.png, the path
-        phi_b_orig with the potential V; a SPECIAL bounce is drawn
-        dashed); and the tagged copy of the selected
-        pair, bounce_data_<tag>.npz (pipeline_helpers.stage_paths['bounce'])
-        -- the input of every later code (schema at the end of this
-        docstring): load_background rebuilds the background R, phi_b, m2,
-        U_int from it for every stage, eigenvalue_neg / eigenvalue_zero read
-        its census_* keys, and assemble_lnD reads phi_b_ref with
-        bounce_ref_tol for eps_bounce and reports census_accept, census_s2_c,
-        census_zero_mode_trust and bounce_method.
-HOW     THE SPINE (generate_all_bounces, below):
-    take all minima of the potential -> all downward (false, true) pairs ->
-    FOR EACH PAIR:
-      1. PRIMED FRAME  rotate + shift so THIS pair's false vacuum is at the
-                       origin (PrimedPotential).  Steps 2-4 ALL run there, in
-                       that one frame; nothing converts back and forth.
-      2. SEED          one CosmoTransitions fullTunneling call at LIBRARY
-                       DEFAULTS on the primed potential, except the profile
-                       tolerance SEED_PHITOL, which places a thin wall close
-                       enough for step 3 to converge (alpha=3 is the O(4)
-                       friction, not a tuning)
-      3. SOLVE         scipy.integrate.solve_bvp of the O(4) EOM, seeded
-                       DIRECTLY by step 2 (bounce_polish_vgeneral_phi_v2 --
-                       carries ALL accuracy); guards run on the FINAL profile
-      4. CENSUS        the eigenvalues omega^2 = -s2 of the waves n = 0 and
-                       n = 1: the s2 with det C(n, s2) = 0, for the constant
-                       Wronskian C = 1 + h^-(inf), from the value and slope
-                       of the regular branch at r_max
-                       (GreensFunction.h_minus_inf); mode_census finds
-                       every s2 at which an eigenvalue of C is zero.
-      4b. REFERENCE    the same boundary-value solve at a tighter tolerance,
-                       on the kept domain and grid (phi_b_ref):
-                       the reference of the bounce sensitivity indicator
-                       eps_bounce that assemble_lnD_vgeneral_phi_v2 computes
-      5. SAVE          one npz per bounce: the primed profile AND the ONE
-                       return to the unprimed frame (phi_b_orig)
-    -> back to the unprimed system, next pair.
-main() then plots the whole gallery (bounce_gallery_vgeneral_phi_v2) and
-selects ONE bounce (--pair or --select-bounce); the SELECTION GATE
-(assert_census_accepted) is the only census abort: only a bounce with ONE
-n=0 negative mode and ONE n=1 translation zero mode (positive n=1 bound
-states are allowed) may enter the lnD computation; anything else (a SPECIAL
-bounce) prints its eigenvalues and aborts with the open-problem message.
+The bounce solves the radial equation of motion in the primed field space
+frame of its false vacuum phi_fv: phi = phi_fv + L phi',
+V'(phi') = V(phi) - V(phi_fv), H(phi_fv) = L diag(m_i^2) L^T (the false
+vacuum is the origin):
+    d^2phi^b_i/dr^2 + (3/r) dphi^b_i/dr = dV'/dphi'_i ,   dphi^b_i/dr (0) = 0 ,
+    dphi^b_i/dr (r_max) + beta_i phi^b_i(r_max) = 0 ,
+    beta_i = m_i K_2(m_i r_max)/K_1(m_i r_max) ,
+the Robin condition at the radial grid endpoint r_max: deep in the false
+vacuum region the bounce is the decaying solution b_i K_1(m_i r)/r of the
+linearized equation, known up to its amplitude b_i.
 
-Files of this stage (Level 1):
-    bounce_vgeneral_phi_v2.py    THIS file -- the pair-loop spine, guards,
-                                 census, naming, CLI (main())
-    bounce_polish_vgeneral_phi_v2.py   the solve core (solve_bvp, analytic
-                                 Jacobian, singular origin, tail condition,
-                                 radius rules)
-    mode_census_vgeneral_phi_v2.py     the census library (shared with the
-                                 eigenvalue stages 0a / 0b)
-    bounce_gallery_vgeneral_phi_v2.py  all plotting + the interactive menu
+WITHOUT --pair (step 1 of the driver): the vacua (find_all_minima) are
+    printed with label, height in the inverted potential -V and position,
+    and stored.  TV = the true vacuum, the highest point of -V; M0, M1, ...
+    the other vacua in the order of decreasing height; FV = the false
+    vacuum, the lowest.  A bounce is named by its two vacua, <false>_<true>
+    (FV_TV, M1_TV, FV_M0, ...).
+WITH --pair <false>_<true> (step 2 of the driver): this bounce.
+    1. PRIMED FRAME  PrimedPotential of the false vacuum of the pair, and
+                     GUARD FALSE-VACUUM
+    2. SEED          the CT-bounce: the path deformation of CosmoTransitions,
+                     started on the straight line from the true to the false
+                     vacuum (seed_profile).  A pair of vacua can have several
+                     bounces, along different paths: stage 0 finds the one
+                     this deformation reaches.
+    3. SOLVE         the polished bounce: scipy's solve_bvp of the equation
+                     above, started from the seed (polish_profile,
+                     bounce_polish_vgeneral_phi_v2), and its guards
+    4. CENSUS        the dangerous mode eigenvalues omega^2 = -s2_z of the
+                     partial waves n = 0 and n = 1, det C(n, s2_z) = 0
+                     (bounce_census, mode_census_vgeneral_phi_v2)
+    5. REFERENCE     the same solve at a tighter tolerance, phi_b_ref, for
+                     the bounce sensitivity indicator eps_bounce of
+                     assemble_lnD_vgeneral_phi_v2
+    6. GATE          exactly one negative eigenvalue: the computation
+                     continues; otherwise the run stops with the list of the
+                     dangerous mode eigenvalues found
+                     (assert_one_negative_eigenvalue of
+                     mode_census_vgeneral_phi_v2)
 
-Governing equation, solved in the primed frame phi' = L^T (phi - phi_F)
-(L orthogonal; the prime marks the primed frame ONLY, radial derivatives are
-written d/dr):
-    d^2 phi'_i/dr^2 + (3/r) d phi'_i/dr = dV'/dphi'_i ,
-    d phi'_i/dr (0) = 0 ,
-    d phi'_i/dr (r_max) = -m_i K_2(m_i r_max)/K_1(m_i r_max) phi'_i(r_max)
-    (the false vacuum is the origin; at r_max the profile is its decaying
-    tail A_i K_1(m_i r)/r, whose shape the outer condition imposes;
-    bounce_polish).
-
-Naming (used by every menu, picture and file name): catalogue =
-find_all_minima, sorted V ascending, i.e. by the height of the hilltops of the
-inverted potential -V.  Every minimum has ONE label, the same in every bounce
-name and every picture: TV0 = the deepest minimum (the highest hilltop of -V),
-M1 = the second deepest, M2 = the third, ..., FV0 = the highest minimum (the
-lowest hilltop of -V); minima of equal V are ordered by their coordinates
-(potential_vgeneral_phi_v2._canonical_vacuum_order).  Bounce NAME =
-<falseLabel>_<trueLabel> (FV0_TV0, M2_TV0, FV0_M1, M2_M1, ...); file name
-bounce_data_F<i>_T<j>.npz (i, j the catalogue indices of the two labels),
-vacuum COORDINATES stored inside as the stable identity.
-
-npz schema of both files (ONE write per bounce, never rewritten):
-  params, fields, false_vac, true_vac, R, phi_b, phi_b_orig,
-  S_E, false_index, true_index, tag (run tag), pair_name, mass_basis_L,
-  seed_range (the vacuum-search box LO, HI; empty = derived from the
-  couplings),
-  census_n0_s2, census_n1_s2 (the located crossings, ascending; each one is an
-  eigenvalue omega^2 = -s2), census_n0_modes, census_n1_modes (how many modes
-  sit at each of them), census_n0_resid, census_n1_resid (|det C| at the
-  production crossing of each sector, reported by the eigenvalue stages),
-  census_n0_unresolved, census_n1_unresolved (near-zero regions the locator
-  could not settle), census_symmetry (the field symmetry profile_symmetry
-  detected, or ''; quoted beside a shared crossing), census_s2_c (the
-  translation crossing: the n=1 crossing nearest s2 = 0),
-  census_zero_mode_tol, census_zero_mode_trust (the two derived zero-mode
-  levels), census_accept, bounce_method,
-  phi_b_ref, bounce_ref_tol (the reference profile of the
-  bounce sensitivity indicator on the grid R and its solve_bvp tolerance, NaN when
-  no reference converged; assemble_lnD_vgeneral_phi_v2 computes eps_bounce
-  from it), code_version, potential_id.
+READS   --fields, --couplings (the potential), --pair, --seed-range (the box
+        of the vacuum search).
+WRITES  without --pair: <data-dir>/vacua_vgeneral_phi_v2.npz (fields,
+        params, vacuum_labels, vacuum_positions; original field space frame,
+        TV first), drawn by plot_computation/plot_vacua_vgeneral_phi_v2.
+        with --pair: bounce_data_<tag>.npz, the input of every later stage,
+        written before the gate, also for a bounce the gate stops (a run
+        that finds the file does not solve the bounce again):
+          the potential   params, fields, false_vac, true_vac, and the
+                          rotationmatrix L as L_matrix
+          the bounce      R, phi_b, phi_b_orig (original frame), S_E
+          the census      census_*
+          the reference   phi_b_ref and its tolerance bounce_ref_tol (NaN
+                          when no solve converged)
+          the vacua       pair_name, false_index, true_index (the places of
+                          the two vacua in the vacuum list), vacuum_labels,
+                          vacuum_positions
+          the stamps      code_version, potential_id
 """
 import argparse
 import os
-import re
-import shutil
 import sys
 import time
 
@@ -125,22 +76,21 @@ if _HERE not in sys.path:
 
 from potential_vgeneral_phi_v2 import (
     PrimedPotential,
-    V_numeric,
     couplings_to_params,
     find_all_minima,
     is_decoupled,
-    params_no_const,
+    monomial_order,
+    vacuum_degeneracy_tol,
     validate_fields,
 )
 from pipeline_helpers_vgeneral_phi_v2 import (
     FALSE_VAC_OFFSET_MAX,
-    ROUNDOFF_REL,
     VGENERAL_PHI_PIPELINE_VERSION,
     add_standard_cli,
     atomic_savez,
-    channel_masses_and_mu,
     fv_newton_step,
-    insertion,
+    interaction_hessian_matrix,
+    m2_and_mu,
     potential_id,
     stage_paths,
 )
@@ -150,18 +100,12 @@ from bounce_polish_vgeneral_phi_v2 import (
     POLISH_TOL_REF,
     bvp_polish,
 )
-# Step 4 of the spine: the engine (GreensFunction) and the census library --
-# the scan window and the zero-mode levels, the two sector censuses, the
-# dangerous-crossing rule, the stored-census reader, the inventory printer,
-# the evidence lines and the gate messages.
+# step 4, the mode census on the h-ODE engine, and step 6, the gate
 from greens_function_vgeneral_phi_v2 import GreensFunction
 from mode_census_vgeneral_phi_v2 import (
-    LEG_POINTER_MSG,
-    OPEN_PROBLEM_MSG,
-    census_violations,
+    assert_one_negative_eigenvalue,
     dangerous_n1_mask,
     negative_mode_census,
-    print_census_inventory,
     negative_mode_window,
     stored_census,
     zero_mode_census,
@@ -170,254 +114,225 @@ from mode_census_vgeneral_phi_v2 import (
 
 
 # --------------------------------------------------------------------------- #
-#  Named tolerances (dimensionless or scaled by the problem's own scales)      #
+#  The limit of GUARD BOUNCE-EOM and the tolerance of the CT-bounce           #
 # --------------------------------------------------------------------------- #
-# BOUNCE-EOM gross-failure gate on the FINAL profile: RMS EOM residual
-# relative to |dV|_rms (a converged solve sits far below 1%).
+# GUARD BOUNCE-EOM: the largest residual of the bounce equation on the solved
+# profile (eom_residual_rms); a converged solve lies far below it.
 EOM_RESIDUAL_MAX = 0.01
-# The seed's relative profile tolerance (CosmoTransitions findProfile phitol,
-# library default 1e-4; overridable): the solve of step 3 converges only
-# from a seed whose wall lies within a small fraction of a wall width of the
-# true wall, and at the library default a thin wall is misplaced by more.
+# phitol, the relative tolerance of the profile of the CT-bounce (the default
+# of CosmoTransitions is 1e-4; environment variable VGENERAL_PHI_SEED_PHITOL):
+# the solve of step 3 converges only from a seed whose wall lies within a
+# small fraction of a wall width of the true wall, and at the default a thin
+# wall is misplaced by more.
 SEED_PHITOL = float(os.environ.get('VGENERAL_PHI_SEED_PHITOL', '1e-8'))
-# FALSE_VAC_OFFSET_MAX (the false-vacuum displacement limit, a fraction of the
-# vacuum separation) lives in pipeline_helpers_vgeneral_phi_v2: load_background
-# gates every stored bounce by the same rule.
 
 
 # --------------------------------------------------------------------------- #
-#  THE PAIR LOOP (the spine of bounce_vgeneral_phi_v2)                         #
+#  The vacua of the potential and the pair of vacua of the bounce             #
 # --------------------------------------------------------------------------- #
-def generate_all_bounces(params, fields, minima, run_tag, out_dir, seed_range):
-    """Solve EVERY downward vacuum pair of the catalogue `minima` (main()'s
-    one Newton sweep, minima_catalogue) and write one
-    bounce_data_F<i>_T<j>.npz per pair into out_dir
-    (_reuse_stored resumes an existing file); `seed_range` is the vacuum-search
-    box of the catalogue, stored with every bounce.  A failing pair is
-    recorded and reported by name; abort only when NO pair produced a
-    bounce."""
-    print("Fields:", tuple(fields))
-    print("Using parameters:", params)
+# The file of the vacua in the data folder (written without --pair, read by
+# plot_computation/plot_vacua_vgeneral_phi_v2).
+VACUA_NPZ = 'vacua_vgeneral_phi_v2.npz'
 
-    # ---- bounce_gen/ holds the pairs of ONE potential (its files are named
-    #      by catalogue indices only, so two potentials would share names):
-    #      a file of another potential stops the run before anything is
-    #      solved (_assert_same_potential) --------------------------------
-    for gen_name in sorted(f for f in os.listdir(out_dir)
-                           if f.startswith('bounce_data_') and f.endswith('.npz')):
-        _assert_same_potential(os.path.join(out_dir, gen_name), params,
-                               tuple(fields), 'a pair file of this data folder')
 
-    # ---- the catalogue -> all downward pairs --------------------------------
-    print_vacuum_catalogue(minima)
-    if len(minima) < 2:
+def vacua_list(vacua, fields):
+    """The list of the vacua as text, one line each: label, height in the
+    inverted potential -V (original field space frame; V without its
+    constant term c, as find_all_minima returns it) and position."""
+    lines = [f"  {'label':<6s}{'height -V':>13s}    "
+             f"position ({', '.join(fields)})"]
+    for vacuum in vacua:
+        position = ', '.join(f'{phi: .6f}' for phi in vacuum['point'])
+        # the height -V, written 0.0 - V: a vacuum with V = 0 is then printed
+        # as 0.000000, not as -0.000000
+        lines.append(f"  {vacuum['label']:<6s}{0.0 - vacuum['V']:>13.6f}    "
+                     f"({position})")
+    return '\n'.join(lines)
+
+
+def vacua_of_pair(pair, vacua, fields):
+    """The places (iF, iT) in the vacuum list `vacua` of the false and of the
+    true vacuum of the bounce --pair <false>_<true>.  Stops the run, with the
+    list of the vacua, on a pair that is not two of their labels, that
+    connects two vacua of equal height (closer in V than
+    potential_vgeneral_phi_v2.vacuum_degeneracy_tol: no bounce) or that goes
+    upwards (its first vacuum, the false one, must lie below the second in
+    the inverted potential -V)."""
+    labels = [vacuum['label'] for vacuum in vacua]
+    pair_labels = pair.strip().upper().split('_')
+    if (len(pair_labels) != 2 or pair_labels[0] not in labels
+            or pair_labels[1] not in labels):
         raise SystemExit(
-            f'[ABORT BOUNCE-GEN] only {len(minima)} minimum(a) found in the '
-            f'vacuum-search box -- a bounce needs at least two.  If more '
-            f'minima exist, widen the box with --seed-range LO,HI.')
-    pairs = enumerate_bounce_pairs(minima)
-    if not pairs:
+            f"[ABORT PAIR] --pair {pair!r} does not name two vacua of this "
+            f"potential.  A bounce is named <false>_<true> by the labels of "
+            f"its false and of its true vacuum, for example --pair "
+            f"{labels[-1]}_{labels[0]}:\n{vacua_list(vacua, fields)}")
+    false_label, true_label = pair_labels
+    iF, iT = labels.index(false_label), labels.index(true_label)
+    # V(false vacuum) - V(true vacuum): positive for a bounce
+    V_gap = vacua[iF]['V'] - vacua[iT]['V']
+    # two vacua whose V differ by at most vacuum_degeneracy_tol (100 eps times
+    # the size of the terms of V at the vacua, a hundred times the scale of the
+    # round-off of V) count as of equal height; the same rule orders the vacua
+    # and gives their labels
+    equal_height_tol = vacuum_degeneracy_tol(vacua)
+    if abs(V_gap) <= equal_height_tol:
         raise SystemExit(
-            f'[ABORT BOUNCE-GEN] no downward (false,true) pair: the '
-            f'{len(minima)} minima are V-degenerate (no V gap above 1e-12 of '
-            f'the potential energy scale, the rule of enumerate_bounce_pairs) '
-            f'-- degenerate vacua get no bounce (catalogue above).')
-    n_minima = len(minima)
-    print("\nDownward pairs to solve (EVERY pair, not just the least-action "
-          "one):")
-    for (iF, iT) in pairs:
-        print(f"  {bounce_display_name(iF, iT, n_minima):<12s} "
-              f"(file F{iF}_T{iT}): V_F={minima[iF]['V']: .6f} -> "
-              f"V_T={minima[iT]['V']: .6f}")
-
-    solved, skipped, failures = 0, 0, []
-    for (iF, iT) in pairs:
-        false_vac = minima[iF]['point']
-        true_vac = minima[iT]['point']
-        name = bounce_display_name(iF, iT, n_minima)
-        pair_name = f"{name} (file F{iF}_T{iT})"
-        pair_npz = os.path.join(out_dir, f"bounce_data_F{iF}_T{iT}.npz")
-
-        if os.path.exists(pair_npz):
-            # the same potential (checked above) must also have the same
-            # vacua (a different seed box renumbers the pairs)
-            _assert_requested_vacua(pair_npz, false_vac, true_vac, pair_name,
-                                    'existing pair being resumed')
-            if _reuse_stored(pair_npz, name):
-                skipped += 1
-                continue
-
-        print("\n========================================================")
-        print("Bounce pair", pair_name)
-        print("  fields           =", tuple(fields))
-        print("  false_vac (orig) =", np.asarray(false_vac, float))
-        print("  true_vac  (orig) =", np.asarray(true_vac, float))
-        print("========================================================")
-        try:
-            # 1. PRIMED FRAME
-            pot_prime = PrimedPotential(params, false_vac, fields)
-            assert_false_vacuum(pot_prime, false_vac, true_vac, pair_name)
-
-            # 2. SEED
-            R_seed, phi_seed = seed_profile(pot_prime, true_vac)
-
-            # 3. SOLVE (guards on the FINAL profile)
-            R, phi_b, S_E = polish_profile(R_seed, phi_seed, pot_prime,
-                                           pair_name)
-
-            # 4. CENSUS, from the background of THIS bounce formed as
-            # load_background forms it for every later stage: the channel
-            # masses m2 and the insertion U_int = H'(phi_b) - diag(m2) feed the
-            # engine (GreensFunction) inside bounce_census.  The profile
-            # returns to the unprimed frame ONCE, here: the symmetry test in
-            # bounce_census and the stored phi_b_orig read it.
-            phi_b_orig = pot_prime.to_original(phi_b)
-            m2, _ = channel_masses_and_mu(pot_prime)
-            U_int = insertion(pot_prime, phi_b)
-            census = bounce_census(R, phi_b, U_int, m2, name, params, fields,
-                                   phi_b_orig)
-
-            # 4b. REFERENCE: the profile the bounce sensitivity indicator is taken
-            # against (assemble_lnD_vgeneral_phi_v2 computes eps_bounce).
-            phi_b_ref, bounce_ref_tol = reference_profile(
-                R, phi_b, pot_prime, pair_name, name)
-        except Exception as e:
-            print(f"\n[BOUNCE-GEN FAILED] {name} ({pair_name}): "
-                  f"{type(e).__name__}: {e}")
-            failures.append((name, pair_name, f'{type(e).__name__}: {e}'))
-            continue
-
-        # 5. SAVE -- then back to the unprimed system, next pair.
-        atomic_savez(pair_npz, **bounce_npz_payload(
-            R=R, phi_b=phi_b, phi_b_orig=phi_b_orig, params=params,
-            fields=fields, false_vac=false_vac, true_vac=true_vac, S_E=S_E,
-            iF=iF, iT=iT, tag=run_tag, pair_name=pair_name,
-            mass_basis_L=pot_prime.L, census=census, phi_b_ref=phi_b_ref,
-            bounce_ref_tol=bounce_ref_tol, m2=m2, seed_range=seed_range))
-        print(f"\nSaved bounce {name} -> {pair_npz}  (S_E = {S_E:.6f}, "
-              f"census {'ACCEPT' if census['census_accept'] else 'SPECIAL'})")
-        solved += 1
-
-    if solved == 0 and skipped == 0:
-        detail = '\n'.join(f'    {name}  ({t})\n        {why}'
-                           for name, t, why in failures)
+            f"[ABORT PAIR] --pair {false_label}_{true_label} connects two "
+            f"vacua of the same height (their V differ by {abs(V_gap):.3e}, "
+            f"within the tolerance {equal_height_tol:.3e} of equal heights; "
+            f"vacua far from the origin of field space: shift the fields so "
+            f"that they lie near it): no bounce.  Choose two vacua of "
+            f"different height:\n{vacua_list(vacua, fields)}")
+    if V_gap < 0.0:
         raise SystemExit(
-            f"[ABORT BOUNCE-GEN] no bounce solved: all {len(failures)} "
-            f"attempted pair(s) failed, so no bounce_data_F<i>_T<j>.npz was "
-            f"written and nothing downstream can run.\n"
-            f"  fields = {tuple(fields)}\n"
-            f"  params = {np.array2string(params, precision=6)}\n"
-            f"  WHY, per pair, in the words of the solver or guard that "
-            f"rejected it:\n{detail}")
-    print(f"\nBounce gallery: {solved} solved, {skipped} reused"
-          + (f", {len(failures)} failed (reported above)" if failures else "")
-          + ".")
-
-
-def _reuse_stored(pair_npz, name):
-    """Resume of the existing bounce npz `pair_npz` of THIS potential and
-    pair (the caller checked both): True = reuse (census re-printed), False
-    = re-solve -- a bounce_gen file that lacks a census key
-    (mode_census.stored_census returns None)."""
-    with np.load(pair_npz, allow_pickle=True) as bounce_npz_data:
-        census = stored_census(bounce_npz_data)
-        if census is None:
-            print(f"\n[RE-SOLVE] {name}: {pair_npz} matches the potential "
-                  f"but lacks a census key -- re-solving it.")
-            return False
-        phi_b = np.asarray(bounce_npz_data['phi_b'], float)
-        solved_by = str(bounce_npz_data['code_version'])
-    print(f"\n[SKIP] {name}: {pair_npz} already solved for this "
-          f"potential by build {solved_by} (this code: "
-          f"{VGENERAL_PHI_PIPELINE_VERSION}; census stored) -- reused.")
-    # the census eigenvalues are REPORTED on every run's terminal, including
-    # a resumed one -- a resume must never hide the mode inventory (n <= 1).
-    print_census_inventory(census, f'{name} (stored census, reused)',
-                           phi_b=phi_b)
-    print(f"[CENSUS {name}] stored verdict: "
-          f"{'ACCEPT' if census['census_accept'] else 'SPECIAL'}")
-    return True
+            f"[ABORT PAIR] --pair {false_label}_{true_label} goes upwards: "
+            f"its first vacuum, the false one, must lie below the second in "
+            f"the inverted potential -V.  Write --pair "
+            f"{true_label}_{false_label}:\n{vacua_list(vacua, fields)}")
+    return iF, iT
 
 
 # --------------------------------------------------------------------------- #
-#  Step 2: SEED (CosmoTransitions at library defaults except phitol)          #
+#  Step 1: PRIMED FRAME, and the guard of the false vacuum                    #
+# --------------------------------------------------------------------------- #
+def assert_false_vacuum(pot_prime, false_vac_orig, true_vac_orig, pair_name):
+    """GUARD FALSE-VACUUM: the origin of the primed frame is a critical point
+    of V, grad V = 0.  One Newton step |H'(0)^-1 grad' V'(0)| (fv_newton_step)
+    must move it by at most FALSE_VAC_OFFSET_MAX times the distance of the two
+    vacua."""
+    false_vac = np.asarray(false_vac_orig, float)
+    true_vac = np.asarray(true_vac_orig, float)
+    vacuum_separation = float(np.linalg.norm(true_vac - false_vac))
+    newton_step = fv_newton_step(pot_prime)
+    print(f"  [FALSE-VACUUM] one Newton step moves phi_fv by {newton_step:.2e} "
+          f"= {newton_step/vacuum_separation:.1e} of the vacuum separation "
+          f"{vacuum_separation:.6f} (limit {FALSE_VAC_OFFSET_MAX:g})")
+    if newton_step > FALSE_VAC_OFFSET_MAX * vacuum_separation:
+        raise RuntimeError(
+            f"[ABORT FALSE-VACUUM] bounce {pair_name}: the false vacuum "
+            f"{np.round(false_vac, 8)} does not solve grad V = 0 (Newton step "
+            f"{newton_step:.3e} = {newton_step/vacuum_separation:.2e} of the "
+            f"separation, above {FALSE_VAC_OFFSET_MAX:g}).  The vacuum search "
+            f"ends at the round-off of grad V, which grows with the distance "
+            f"of the vacua from the origin of field space: shift the fields "
+            f"so that the vacua lie near the origin.")
+
+
+# --------------------------------------------------------------------------- #
+#  Step 2: SEED, the CT-bounce of CosmoTransitions                            #
 # --------------------------------------------------------------------------- #
 def seed_profile(pot_prime, true_vac_orig):
-    """Spine step 2 (module docstring): ONE CosmoTransitions fullTunneling
-    call at library defaults on the primed potential (alpha = 3 = d-1 is the
-    O(4) friction), seeding THIS pair in ITS primed frame; one default is
-    tightened, the profile tolerance phitol = SEED_PHITOL (its comment
-    among the named tolerances says why).  HOW: path deformation -- along a
-    path Phi(x) in field space (x = the path distance from the true vacuum)
-    the one-field profile x(r) is shot by the overshoot/undershoot method,
-    the path is then deformed by the normal force Nbar, and the two steps
-    alternate until the path stops moving; the profile Phi(x(r)) along the
-    final path is the seed.  The same call serves any number of fields,
-    coupled or not.  The seed is the initial guess of step 3: it selects
-    the solution step 3 converges to, and step 3 alone sets its accuracy.
-    Returns (R_seed, phi_seed), primed frame; R_seed starts at exactly
-    r = 0, as bvp_polish requires (solve_bvp puts its singular point there)."""
-    # deferred: only the seed step needs CosmoTransitions
+    """The CT-bounce, the first guess of the polished bounce: one
+    CosmoTransitions fullTunneling call on the primed potential V', for any
+    number of fields, with alpha = 3 (the friction term (3/r) dphi/dr of the
+    O(4) equation) and the profile tolerance phitol = SEED_PHITOL, otherwise
+    at the library's defaults.  The path deformation: on a trial path Phi(x)
+    (x = the arclength from the true vacuum) the tangential equation
+        d^2x/dr^2 + (3/r) dx/dr = dV'(Phi(x))/dx
+    is solved by the over-/undershoot method, then the path is moved along
+    the normal force Nbar = (d^2Phi/dx^2)(dx/dr)^2 - grad_perp V'; the two
+    steps alternate until Nbar is small against grad V' (fRatio), and the
+    CT-bounce is Phi(x(r)).  The first trial path is the straight line from
+    the true to the false vacuum: of the bounces of this pair of vacua (a
+    pair can have several, along different paths) the one this deformation
+    reaches is found.  The seed selects the bounce; the solve of step 3 sets
+    its accuracy.  GUARD BOUNCE-SEED stops the run when the call fails or
+    ends with an action S_seed <= 0, which no bounce has.  Returns (R_seed,
+    phi_seed) in the primed frame, with R_seed[0] = 0 exactly (bvp_polish
+    needs the singular point r = 0 of the equation at the start of its
+    grid)."""
+    # CosmoTransitions is imported here, by the one step that uses it
     from cosmoTransitions import pathDeformation as pd
     true_prime = pot_prime.to_prime(np.asarray(true_vac_orig, float))
-    # the initial path (2, N): the straight line from the true vacuum to the
-    # false vacuum, the primed origin (GUARD FALSE-VACUUM checked it)
-    path_guess = np.vstack([true_prime, np.zeros(pot_prime.N)])
+    # the first trial path (2, N): its two ends, the true vacuum and the false
+    # vacuum at the primed origin, which CosmoTransitions joins by a straight
+    # line
+    trial_path = np.vstack([true_prime, np.zeros(pot_prime.N)])
     t0 = time.perf_counter()
     try:
-        ct_result = pd.fullTunneling(path_guess, pot_prime.V, pot_prime.dV,
+        ct_result = pd.fullTunneling(trial_path, pot_prime.V, pot_prime.dV,
                                      tunneling_init_params={"alpha": 3},   # O(4)
                                      tunneling_findProfile_params={"phitol": SEED_PHITOL})
-    except ValueError as e:
-        if 'must have different signs' not in str(e):
-            raise
+    except Exception as e:
+        # CosmoTransitions ends a failed search with errors of several kinds
+        # (its root finder: the same sign at both ends of the interval, or no
+        # number at one end; its shooting: a trial solution runs past the
+        # largest radius), so every error of the call gets this message, with
+        # the library's own words quoted
         raise RuntimeError(
-            'CosmoTransitions found no undershoot/overshoot bracket for this '
-            'pair.  Usual cause: no direct barrier between the two vacua (the '
-            'deformation path slides into another minimum) or a wall too thin '
-            'for the default bracket; the failure is per pair -- other pairs '
-            'of the potential still solve.') from e
+            '[ABORT BOUNCE-SEED] no bounce was found for this pair of vacua: '
+            'the path deformation of CosmoTransitions (fullTunneling with '
+            f'alpha = 3, phitol = {SEED_PHITOL:g}, otherwise at the library '
+            'defaults), started on the straight line between the two vacua, '
+            f'ended without a bounce ({type(e).__name__}: {e}).  Usual cause: '
+            'no direct barrier between the two vacua (the path slides into '
+            'another minimum) or a wall too thin for the over-/undershoot '
+            'method (the release point then lies too close to the true '
+            'vacuum to be resolved).  '
+            'Another pair of vacua can still have a bounce.') from e
     seed_seconds = time.perf_counter() - t0
     # ct_result.Phi = Phi(x(r)) on the radii profile1D.R (profile1D.Phi is x(r))
     R_seed = np.asarray(ct_result.profile1D.R, float)
     phi_seed = np.asarray(ct_result.Phi, float)
-    # fRatio = max|Nbar| / max|grad V| on the final path, with the normal force
-    # Nbar = (d^2 Phi/dx^2)(dx/dr)^2 - grad_perp V (zero on the bounce path)
-    print(f"  [SEED] fullTunneling (CT defaults except phitol = {SEED_PHITOL:g}): S_seed = "
+    # fRatio = max|Nbar| / max|grad V'| on the final path (zero for the bounce
+    # path)
+    print(f"  [SEED] fullTunneling (alpha = 3, phitol = {SEED_PHITOL:g}): S_seed = "
           f"{float(ct_result.action):.6f}, fRatio = {float(ct_result.fRatio):.2e}, "
-          f"{len(R_seed)} pts, R_seed = {R_seed[-1]:.4f}, {seed_seconds:.2f} s  "
+          f"{len(R_seed)} pts up to r = {R_seed[-1]:.4f}, {seed_seconds:.2f} s  "
           f"(the boundary-value solve below carries the accuracy)")
+    # a bounce has S_E > 0: by Derrick's scaling argument S_E is half of its
+    # gradient part
+    if not float(ct_result.action) > 0.0:
+        raise RuntimeError(
+            f'[ABORT BOUNCE-SEED] the path deformation of CosmoTransitions '
+            f'ended with the action S_seed = {float(ct_result.action):.6f} <= 0, '
+            f'which no bounce has (S_E is half of its gradient part): it found '
+            f'no bounce of this pair of vacua (its path can slide towards '
+            f'another minimum; another pair of vacua can still have a bounce).'
+            + ('  This potential is decoupled: in a bounce in which several '
+               'fields tunnel each has its own negative eigenvalue; choose two '
+               'vacua that differ in one field only.'
+               if is_decoupled(pot_prime.params_no_const, pot_prime.fields) else ''))
     return R_seed, phi_seed
 
 
 # --------------------------------------------------------------------------- #
-#  Step 3: SOLVE (the production solve) + gates on the FINAL profile           #
+#  Step 3: SOLVE, the polished bounce, and its guards                         #
 # --------------------------------------------------------------------------- #
 def polish_profile(R_seed, phi_seed, pot_prime, pair_name):
-    """Spine step 3 (module docstring): bvp_polish on the primed seed, in the
-    primed frame, then the BOUNCE-ENDPOINT and BOUNCE-EOM gates.
-    Returns (R, phi_b, S_E): the kept grid, the primed profile, the action."""
+    """The polished bounce: bvp_polish, scipy's solve_bvp of the bounce
+    equation with the Robin condition, started from the seed; then GUARD
+    BOUNCE-ENDPOINT and GUARD BOUNCE-EOM on the solved profile.  Returns
+    (R, phi_b, S_E): the radial grid, the bounce in the primed frame and its
+    tree-level action."""
     polish_result = bvp_polish(R_seed, phi_seed, pot_prime)
     print(f"  [SOLVE] solve_bvp: success={polish_result['success']} ({polish_result['message']}); "
-          f"{polish_result['niter']} mesh passes, {polish_result['nodes']} nodes, worst relative "
-          f"collocation residual {polish_result['rms_max']:.2e}, "
+          f"{polish_result['niter']} refinement passes, {polish_result['nodes']} grid nodes, "
+          f"worst relative collocation residual {polish_result['rms_max']:.2e}, "
           f"{polish_result['solve_seconds']:.2f} s")
-    print(f"  [SOLVE] solved and stored to R = {polish_result['r_max']:.4f} (m_min*R = "
-          f"{polish_result['m_min'] * polish_result['r_max']:.1f}, wall at m_min*r_W = "
-          f"{polish_result['m_min'] * polish_result['r_W']:.2f})")
+    print(f"  [SOLVE] solved and stored to r_max = {polish_result['r_max']:.4f} (m_min*r_max = "
+          f"{polish_result['m_min'] * polish_result['r_max']:.1f}, wall at m_min*r_w = "
+          f"{polish_result['m_min'] * polish_result['r_w']:.2f})")
     if not polish_result['success']:
-        # solve_bvp's own message names the failure; the mesh cap (status 1)
+        # solve_bvp's own message names the failure; the node cap (status 1)
         # is the one failure with a remedy of its own
         remedy = ''
         if polish_result['status'] == 1:
-            remedy = (f"  The collocation mesh hit POLISH_MAX_NODES = "
+            remedy = (f"  The radial grid of the solve hit POLISH_MAX_NODES = "
                       f"{POLISH_MAX_NODES} before reaching tol = {polish_result['tol']:g} "
-                      f"(m_min*r_W = {polish_result['m_min'] * polish_result['r_W']:.1f}).  "
-                      f"For a very thin wall (m_min*r_W above about 50) this means "
+                      f"(m_min*r_w = {polish_result['m_min'] * polish_result['r_w']:.1f}).  "
+                      f"For a very thin wall (m_min*r_w above about 50) this means "
                       f"the seed's wall lies too far from the true one for the "
                       f"solve to converge: a larger node cap does not help, a "
                       f"smaller seed tolerance does (VGENERAL_PHI_SEED_PHITOL, "
                       f"{SEED_PHITOL:g} in this run).  "
+                      f"The seed can also miss the bounce as a whole, the wall "
+                      f"of every field far from its true radius (it can happen "
+                      f"when the fields cross their walls at well separated "
+                      f"radii): then neither tolerance nor the node cap helps, "
+                      f"and stage 0 cannot solve this pair from its "
+                      f"CosmoTransitions seed.  "
                       f"Otherwise either the model is written in large units "
                       f"(e.g. GeV-scale fields and couplings): enter it in "
                       f"units of a mass Lambda that makes its masses of order "
@@ -432,30 +347,21 @@ def polish_profile(R_seed, phi_seed, pot_prime, pair_name):
     R = np.asarray(polish_result['R'], float)
     phi_b = np.asarray(polish_result['phi_b'], float)
     assert_bounce_endpoints(phi_b, pot_prime, pair_name)
-    eom_resid = eom_residual_rms(R, phi_b, pot_prime)
-    print(f"  [BOUNCE-EOM] final-profile EOM residual (RMS, normalized) = "
-          f"{100*eom_resid:.4f}%  (gross-failure limit {100*EOM_RESIDUAL_MAX:.1f}%)")
-    if not np.isfinite(eom_resid) or eom_resid > EOM_RESIDUAL_MAX:
-        raise RuntimeError(
-            f"[ABORT BOUNCE-EOM] bounce {pair_name}: the FINAL profile's EOM "
-            f"residual {100*eom_resid:.2f}% is non-finite or exceeds "
-            f"{100*EOM_RESIDUAL_MAX:.1f}% -- the boundary-value solve did not "
-            f"actually converge.")
+    assert_bounce_eom(R, phi_b, pot_prime, pair_name)
     print(f"  [ACTION] S_E = {polish_result['S_E']:.6f}")
     return R, phi_b, polish_result['S_E']
 
 
-# --------------------------------------------------------------------------- #
-#  Guards (none enters lnD): step 1 false vacuum, step 3 FINAL profile         #
-# --------------------------------------------------------------------------- #
 def eom_residual_rms(R, phi_b, pot_prime):
-    """RMS of the O(4) EOM residual d^2phi/dr^2 + (3/r) dphi/dr - dV(phi),
-    all N components, normalized by |dV|_rms.  Gross-failure gate only --
-    not an accuracy meter (the spline re-differentiation dominates the
-    residual, so it overstates the true profile error by orders of
-    magnitude)."""
-    # ONE cubic spline through all N components (axis 0 = r): phi_spline(r, k)
-    # = d^k phi_b/dr^k; the r = R[0] = 0 node is skipped (3/r undefined there)
+    """The residual of the bounce equation on the profile phi_b: the RMS over
+    the radii and the N components of
+        d^2phi^b_i/dr^2 + (3/r) dphi^b_i/dr - dV'/dphi'_i ,
+    divided by the RMS of dV'/dphi'_i.  The derivatives are those of a cubic
+    spline through the profile, whose error dominates this number: a test
+    for gross failure (GUARD BOUNCE-EOM), not a measure of the accuracy of
+    the bounce."""
+    # one cubic spline through the N components (axis 0 = r): phi_spline(r, k)
+    # = d^k phi_b/dr^k; the node r = R[0] = 0 is left out (3/r undefined there)
     phi_spline = CubicSpline(R, phi_b)
     r = R[1:]
     dV = pot_prime.dV(phi_b[1:])
@@ -464,260 +370,155 @@ def eom_residual_rms(R, phi_b, pot_prime):
                          / np.mean(np.sum(dV ** 2, axis=1))))
 
 
-def assert_bounce_endpoints(phi_b, pot_prime, pair_name):
-    """GUARD BOUNCE-ENDPOINT (aborts): the profile is a NONTRIVIAL bounce
-    that has reached its tail.  Its core phi_b(0) is a RELEASE POINT, not a
-    boundary condition (a thick-wall bounce releases far from the true
-    vacuum), and it must lie BELOW the false-vacuum energy,
-    V(phi_b(0)) < V(phi_F) = 0: the Euclidean energy
-    E = |dphi/dr|^2/2 - V only decreases, dE/dr = -3 |dphi/dr|^2 / r, from
-    E(0) = -V(phi_b(0)) to E(inf) = -V(phi_F) = 0.  This excludes the
-    trivial solution phi == phi_F of the same BVP.  Its outer end
-    phi_b(r_max) is left to the solve (the outer condition fixes only the
-    slope-to-value ratio of the tail, bounce_polish._bvp_system), so it is
-    checked here: a converged bounce has decayed to about e^{-K} of its
-    amplitude after the K decay lengths of the domain rule, and the guard
-    demands e^{-K/2} at most."""
-    V_core = float(pot_prime.V(phi_b[0]))      # the primed V is 0 at phi_F
-    if not np.isfinite(V_core) or V_core >= 0.0:
+def assert_bounce_eom(R, phi_b, pot_prime, pair_name):
+    """GUARD BOUNCE-EOM: the residual of the bounce equation on the profile
+    (eom_residual_rms) is finite and at most EOM_RESIDUAL_MAX."""
+    eom_resid = eom_residual_rms(R, phi_b, pot_prime)
+    print(f"  [BOUNCE-EOM] final-profile EOM residual (RMS, normalized) = "
+          f"{eom_resid:.2e}  (gross-failure limit {EOM_RESIDUAL_MAX:g})")
+    if not np.isfinite(eom_resid) or eom_resid > EOM_RESIDUAL_MAX:
         raise RuntimeError(
-            f"[ABORT BOUNCE-ENDPOINT] bounce {pair_name}: the core phi_b(0) = "
-            f"{np.round(pot_prime.to_original(phi_b[0]), 4)} (original "
-            f"coordinates) has V(core) - V(FV) = {V_core:+.6e}, not below the "
-            f"false-vacuum energy -- not the release point of a bounce (the "
-            f"trivial phi == phi_F solves the same BVP).")
+            f"[ABORT BOUNCE-EOM] bounce {pair_name}: the residual of the bounce "
+            f"equation on the profile, {eom_resid:.2e}, is not finite or above "
+            f"{EOM_RESIDUAL_MAX:g}: the profile does not solve the equation.")
+
+
+def assert_bounce_endpoints(phi_b, pot_prime, pair_name):
+    """GUARD BOUNCE-ENDPOINT: the profile is a bounce, not the trivial
+    solution phi_b = 0 (the false vacuum) of the same boundary-value problem,
+    and it has decayed onto its tail at r_max.
+    phi_b(0) is the release point phi_0, which no boundary condition fixes
+    (a thick-wall bounce releases far from the true vacuum); it lies below
+    the false vacuum, V'(phi_0) < V'(0) = 0, because the Euclidean energy
+    E = |dphi_b/dr|^2/2 - V' only decreases, dE/dr = -(3/r) |dphi_b/dr|^2,
+    from E(0) = -V'(phi_0) to E(inf) = 0.  phi_b(r_max) is left to the solve
+    (the Robin condition fixes only the ratio of slope and value of the
+    tail), so it is checked here: r_max lies at least
+    K = POLISH_DECAY_LENGTHS_PAST_WALL decay lengths 1/m_min past the wall
+    (bvp_polish), where a converged bounce has fallen to about e^-K of its
+    size; the guard demands max_i |phi^b_i(r_max)| < e^(-K/2) max |phi_b|."""
+    V_release = float(pot_prime.V(phi_b[0]))      # V'(phi_0); V' = 0 at phi_fv
+    if not np.isfinite(V_release) or V_release >= 0.0:
+        raise RuntimeError(
+            f"[ABORT BOUNCE-ENDPOINT] bounce {pair_name}: phi_b(0) = "
+            f"{np.round(pot_prime.to_original(phi_b[0]), 4)} (original field "
+            f"space frame) has V(phi_b(0)) - V(phi_fv) = {V_release:+.6e}, not "
+            f"below the false vacuum -- not the release point of a bounce (the "
+            f"trivial phi_b = 0 solves the same boundary-value problem).")
+    # the size of the bounce, max |phi_b| over r and i, and its size phi_end
+    # at the radial grid endpoint r_max
     amplitude = float(np.max(np.abs(phi_b)))
-    end = float(np.max(np.abs(phi_b[-1])))
-    if not end < np.exp(-0.5 * POLISH_DECAY_LENGTHS_PAST_WALL) * amplitude:
+    phi_end = float(np.max(np.abs(phi_b[-1])))
+    if not phi_end < np.exp(-0.5 * POLISH_DECAY_LENGTHS_PAST_WALL) * amplitude:
         raise RuntimeError(
             f"[ABORT BOUNCE-ENDPOINT] bounce {pair_name}: |phi_b(r_max)| = "
-            f"{end:.3e} = {end / amplitude:.2e} of the amplitude, not below "
-            f"e^(-{POLISH_DECAY_LENGTHS_PAST_WALL:g}/2) -- the profile has not "
-            f"decayed onto its tail at r_max.")
-
-
-def assert_false_vacuum(pot_prime, false_vac_orig, true_vac_orig, pair_name):
-    """GUARD FALSE-VACUUM (aborts): the frame origin really is a stationary
-    point of V -- ONE rule, pipeline_helpers.fv_newton_step: one Newton step
-    |H'(0)^-1 dV'(0)| against the vacuum separation (scale-free;
-    load_background applies the same rule to every stored bounce)."""
-    false_vac = np.asarray(false_vac_orig, float)
-    true_vac = np.asarray(true_vac_orig, float)
-    sep = float(np.linalg.norm(true_vac - false_vac))
-    off = fv_newton_step(pot_prime)
-    print(f"  [FALSE-VACUUM] one Newton step moves phi_F by {off:.2e} = "
-          f"{off/sep:.1e} of the vacuum separation {sep:.6f} "
-          f"(limit {FALSE_VAC_OFFSET_MAX:g})")
-    if off > FALSE_VAC_OFFSET_MAX * sep:
-        raise RuntimeError(
-            f"[ABORT FALSE-VACUUM] bounce {pair_name}: the requested false "
-            f"vacuum {np.round(false_vac, 8)} does not solve gradV = 0 "
-            f"(Newton step {off:.3e} = {off/sep:.2e} of the separation, above "
-            f"{FALSE_VAC_OFFSET_MAX:g}).  Re-enumerate the vacua "
-            f"(find_all_minima).")
+            f"{phi_end:.3e} = {phi_end / amplitude:.2e} of the amplitude, not "
+            f"below e^(-{POLISH_DECAY_LENGTHS_PAST_WALL:g}/2) -- the profile "
+            f"has not decayed onto its tail at r_max.")
 
 
 # --------------------------------------------------------------------------- #
-#  Step 4: CENSUS (spectral acceptance), both sectors, per bounce              #
+#  Step 4: CENSUS of the partial waves n = 0 and n = 1                        #
 # --------------------------------------------------------------------------- #
-def profile_symmetry(params, fields, phi_b_orig):
-    """The NAME of a field-space symmetry that maps this POTENTIAL to itself
-    AND leaves THIS profile untouched -- or '' when the cheap test finds none.
-    Such a symmetry commutes with the fluctuation operator and labels its
-    invariant subspaces. A field permutation alone need not force equal
-    eigenvalues; the census measures any degeneracy independently.
+def bounce_census(R, U_int_matrix, m2, pair_name):
+    """The mode census of the bounce: every zero crossing s2_z of an
+    eigenvalue of the constant Wronskian C(n, s2) in the partial waves n = 0
+    and n = 1, with the number of modes on each (mode_census.modes_at_root).
+    det C(n, s2) = 0 exactly where omega^2 = -s2 is an eigenvalue of the
+    partial wave n, so each zero crossing is one eigenvalue: in n = 0 the
+    negative ones; in n = 1 the zero mode eigenvalue and every other
+    discrete eigenvalue of the scan window, positive ones included (a
+    positive one between the low end of the window and the threshold of the
+    continuous spectrum, omega^2 = min_i m_i^2, is not looked for).
+    census_accept, the verdict of the gate
+    (mode_census.assert_one_negative_eigenvalue), is True when n = 0 has one
+    zero crossing and n = 1 one dangerous zero crossing, the zero mode, with
+    one mode on each; the zero mode eigenvalue omega2_10 = -s2_z does not lie
+    below -zero_mode_tol (the partial wave n = 1 would then hold four
+    negative modes in place of its four zero modes); and the census left
+    nothing unresolved (no region in which an eigenvalue of C came close to
+    zero without a located zero crossing -- in n = 1 only a region reaching
+    s2 >= -zero_mode_tol, where a dangerous eigenvalue could hide, counts --
+    and no zero mode of n = 0).
+    The bounce then has exactly one negative eigenvalue: the radial operators
+    of the partial waves differ only by the term n(n+2)/r^2, which grows with
+    n, so with the zero mode as the lowest eigenvalue of n = 1 no partial
+    wave n >= 2 has a negative one.
+    Returns the census dict under the key names of the bounce file,
+    census_*."""
+    engine = GreensFunction(R, U_int_matrix, m2)
+    # the n = 0 scan window: s2_high = (1 + eps) |min_r lambda(r)|, lambda(r)
+    # the lowest eigenvalue of H'(phi_b(r)), above which no s2_z lies, and
+    # s2_low = f_0 s2_high, f_0 the accuracy floor, at s2 = 0, of the
+    # eigenvalue of C nearest zero
+    s2_low, s2_high = negative_mode_window(engine, U_int_matrix, m2)
+    # the two zero-mode levels of this bounce: an eigenvalue with
+    # |omega^2| <= zero_mode_tol is zero within the zero-mode level (n = 1: a
+    # zero mode; n = 0: the zero-mode test), and |omega2_10| <= zero_mode_trust
+    # counts as converged (stage 0b warns above it)
+    zero_mode_tol, zero_mode_trust = zero_mode_levels(s2_high, float(np.min(m2)))
 
-    Two families, both tested numerically on random field points (no algebra):
-      * a PERMUTATION of two fields (V unchanged when they are swapped, and the
-        two profile components equal all along r);
-      * a ROTATION of their plane, i.e. the two fields entering only through
-        phi_i^2 + phi_j^2 (V unchanged under one generic angle -- for a
-        polynomial V that already forces the whole SO(2) -- and both profile
-        components zero all along r).
-    Both tolerances are relative -- to the spread of V over the sample points
-    and to the size of the profile itself -- so no absolute field or energy
-    value enters."""
-    # the field scale of THIS profile; never zero, because the BOUNCE-ENDPOINT
-    # guard has already placed its core below the false-vacuum energy
-    scale = float(np.max(np.abs(phi_b_orig)))
-    # 40 random points of field space at that scale, and V on them, without
-    # the constant monomial c: a large c would swallow the spread of V in
-    # round-off (the test compares V at each point with V at its image)
-    params = params_no_const(params, fields)
-    points = np.random.default_rng(0).normal(size=(40, len(fields))) * scale
-    V_points = np.asarray(V_numeric(points, params, fields), float)
-    # tolerance from the SPREAD of V over the sample points, not its size
-    v_tol = 1e-10 * float(np.ptp(V_points))
-    def same_V(mapped):
-        """True when V is unchanged on the sample points under the map."""
-        return bool(np.max(np.abs(
-            np.asarray(V_numeric(mapped, params, fields), float) - V_points))
-            < v_tol)
-
-    # one generic angle, fixed like the rng seed above: the answer may not
-    # vary between runs
-    cos_angle, sin_angle = np.cos(0.7), np.sin(0.7)
-    for i in range(len(fields)):
-        for j in range(i + 1, len(fields)):
-            # the ROTATION first: it is the stronger statement, and a
-            # rotation-invariant pair is always permutation-invariant too
-            mapped = points.copy()
-            mapped[:, i] = cos_angle * points[:, i] - sin_angle * points[:, j]
-            mapped[:, j] = sin_angle * points[:, i] + cos_angle * points[:, j]
-            if (same_V(mapped)
-                    and np.max(np.abs(phi_b_orig[:, [i, j]]))
-                    < ROUNDOFF_REL * scale):
-                return (f'rotation of the ({fields[i]}, {fields[j]}) plane -- '
-                        f'they enter V only as {fields[i]}^2 + {fields[j]}^2')
-            mapped = points.copy()
-            mapped[:, [i, j]] = points[:, [j, i]]
-            if (same_V(mapped)
-                    and np.max(np.abs(phi_b_orig[:, i] - phi_b_orig[:, j]))
-                    < ROUNDOFF_REL * scale):
-                return f'field permutation {fields[i]} <-> {fields[j]}'
-    return ''
-
-
-def bounce_census(R, phi_b, U_int, m2, name, params, fields, phi_b_orig):
-    """Spine step 4 (module docstring, where C is defined): locate every zero
-    crossing of an eigenvalue of the constant Wronskian C(n, s2) in the
-    sectors n=0 and n=1 -- det C = 0 exactly at the sector eigenvalues, so ONE
-    crossing is ONE eigenvalue omega^2 = -s2 (the negative modes in n=0; in
-    n=1 the translation zero mode and every bound state, positive ones
-    included) -- and count the modes sitting on each crossing AT the root
-    (mode_census.modes_at_root).
-    ACCEPT iff n=0 has exactly ONE crossing, n=1 has exactly ONE DANGEROUS
-    crossing (mode_census.dangerous_n1_mask), ONE mode sits on each, and
-    the locator left NO unresolved near-zero region; otherwise SPECIAL
-    (computed, plotted and reported; SELECTING it for lnD aborts,
-    assert_census_accepted).  zero_mode_tol and zero_mode_trust are the
-    zero-mode levels of THIS bounce (mode_census.zero_mode_levels; s2 carries
-    mass^2 units).
-    Returns the census dict under the npz key names census_* -- what the
-    bounce npz stores verbatim."""
-    engine = GreensFunction(R, U_int, m2)
-    s2_lo, s2_hi = negative_mode_window(engine, U_int, m2)
-    # the derived zero-mode levels (mode_census.zero_mode_levels)
-    zero_mode_tol, zero_mode_trust = zero_mode_levels(s2_hi, float(np.min(m2)))
-
-    print(f"\n[CENSUS {name}] zero-crossing mode census, sectors n=0 and n=1")
+    print(f"\n[CENSUS {pair_name}] the mode census of the partial waves "
+          f"n = 0 and n = 1")
     s2_roots_n0, n_modes_n0, crossing_resid_n0, n_unresolved_n0 =\
-        negative_mode_census(engine, s2_lo, s2_hi)
-    s2_c, s2_roots_n1, n_modes_n1, crossing_resid_n1, n_unresolved_n1 =\
-        zero_mode_census(engine, s2_hi, zero_mode_tol)
+        negative_mode_census(engine, s2_low, s2_high, zero_mode_tol)
+    s2_z, s2_roots_n1, n_modes_n1, crossing_resid_n1, n_unresolved_n1 =\
+        zero_mode_census(engine, s2_high, zero_mode_tol)
 
-    census = dict(
-        # the located crossings, ascending in s2; each IS an eigenvalue
+    # the dangerous zero crossings of n = 1, s2 >= -zero_mode_tol
+    # (mode_census.dangerous_n1_mask): the zero mode, a further zero mode or a
+    # negative eigenvalue; a positive discrete eigenvalue is not dangerous
+    n1_dangerous = dangerous_n1_mask(s2_roots_n1, s2_z, zero_mode_tol)
+    n1_dangerous_modes = np.asarray(n_modes_n1, int)[n1_dangerous]
+    # the accepted spectrum: one negative eigenvalue (one n = 0 zero crossing,
+    # one mode on it) and, of the dangerous n = 1 zero crossings, only the
+    # zero mode (one zero crossing, one mode on it), with nothing unresolved.
+    # The zero mode eigenvalue omega2_10 = -s2_z must not lie below
+    # -zero_mode_tol: the partial wave n = 1 would then hold four negative
+    # modes in place of its four zero modes
+    one_negative_mode = len(s2_roots_n0) == 1 and int(n_modes_n0[0]) == 1
+    one_zero_mode = (n1_dangerous_modes.size == 1
+                     and int(n1_dangerous_modes[0]) == 1
+                     and s2_z <= zero_mode_tol)
+    return dict(
+        # the zero crossings, ascending in s2; each is an eigenvalue
         # omega^2 = -s2
         census_n0_s2=np.array(s2_roots_n0, float),
         census_n1_s2=np.array(s2_roots_n1, float),
-        # how many modes sit on each crossing (mode_census.modes_at_root)
+        # the number of modes on each zero crossing
         census_n0_modes=np.array(n_modes_n0, int),
         census_n1_modes=np.array(n_modes_n1, int),
-        # |det C| at the production crossing of each sector (reported by
-        # eigenvalue_neg/eigenvalue_zero)
+        # |det C| at the zero crossing of the negative mode (n = 0) and of the
+        # zero mode (n = 1)
         census_n0_resid=float(crossing_resid_n0),
         census_n1_resid=float(crossing_resid_n1),
-        # near-zero regions the refinement could not settle (a place a mode
-        # could hide): stored, printed, and enough on their own to make the
-        # bounce SPECIAL
+        # what the census could not settle (regions in which a dangerous mode
+        # could hide; for n = 0 also a zero mode): one is enough for the
+        # census not to be accepted
         census_n0_unresolved=int(n_unresolved_n0),
         census_n1_unresolved=int(n_unresolved_n1),
-        census_s2_c=float(s2_c),
-        # the field symmetry profile_symmetry detected ('' when none); the
-        # legend and the inventory quote it next to a shared crossing, whose
-        # multiplicity census_n<k>_modes measures independently.
-        census_symmetry=profile_symmetry(params, fields, phi_b_orig),
-        census_zero_mode_tol=float(zero_mode_tol),      # DERIVED (stored as data)
-        census_zero_mode_trust=float(zero_mode_trust),  # DERIVED (stored as data)
+        # the zero crossing of the zero mode, omega2_10 = -census_s2_z
+        census_s2_z=float(s2_z),
+        census_zero_mode_tol=float(zero_mode_tol),
+        census_zero_mode_trust=float(zero_mode_trust),
+        census_accept=bool(one_negative_mode and one_zero_mode
+                           and not (n_unresolved_n0 or n_unresolved_n1)),
     )
-    print_census_inventory(census, name, phi_b=phi_b)
-
-    # the dangerous n=1 crossings (mode_census.dangerous_n1_mask, the one
-    # owner of the rule): the translation zero mode, a second zero mode or a
-    # negative mode; a positive bound state (s2 < -zero_mode_tol) stays in the
-    # resolvent
-    n1_dangerous = dangerous_n1_mask(s2_roots_n1, s2_c, zero_mode_tol)
-    n1_dangerous_modes = np.asarray(n_modes_n1, int)[n1_dangerous]
-    n_positive_n1 = int(np.count_nonzero(~n1_dangerous))
-    lone = (len(s2_roots_n0) == 1 and int(n_modes_n0[0]) == 1
-            and n1_dangerous_modes.size == 1 and int(n1_dangerous_modes[0]) == 1)
-    accept = bool(lone and not (n_unresolved_n0 or n_unresolved_n1))
-    if accept:
-        print(f"[CENSUS {name}] ACCEPT: 1 negative mode in n=0 and 1 translation "
-              f"zero mode in n=1 (four angular copies)"
-              + (f", plus {n_positive_n1} positive n=1 bound state(s) that "
-                 f"stay inside the resolvent" if n_positive_n1 else "")
-              + " -- the index-1 bounce the lnD assembly is written for.  "
-              "(The sector operators differ only by the centrifugal term "
-              "n(n+2)/r^2, which grows with n, so a clean n=1 sector pins "
-              "every n >= 2 sector clean.)")
-    else:
-        print(f"[CENSUS {name}] SPECIAL bounce ({len(s2_roots_n0)} n=0 "
-              f"crossing(s) sharing {list(n_modes_n0)} mode(s), "
-              f"{int(np.count_nonzero(n1_dangerous))} dangerous n=1 "
-              f"crossing(s) sharing {n1_dangerous_modes.tolist()} mode(s), "
-              f"{n_positive_n1} positive n=1 bound state(s), "
-              f"{n_unresolved_n0} + {n_unresolved_n1} unresolved near-zero "
-              f"region(s); computed, plotted and reported, but NOT selectable "
-              f"for the lnD computation -- selecting it aborts with the "
-              f"open-problem message).")
-    census['census_accept'] = bool(accept)
-    return census
-
-
-def assert_census_accepted(path, params, fields, n_minima):
-    """THE SELECTION GATE (module docstring; the only census abort) on the
-    bounce npz at `path` (the freshly selected bounce and a resumed tagged
-    one): it enters lnD iff its stored census is the accepted index-1 one; a
-    SPECIAL census aborts with its evidence lines (census_violations) and
-    the open-problem message.  A DECOUPLED potential gets the per-leg pointer
-    appended: there the rejected bounce is several one-field bounces at
-    once (one negative mode, hence one n=0 crossing, per tunnelling field),
-    and its one-field legs are the bounces to select instead.
-    A bounce npz that lacks a census key (mode_census.stored_census: None)
-    has no census to gate on: it passes untouched, and eigenvalue_neg /
-    eigenvalue_zero census it again with the same locator (their
-    selection-gate backstop decides)."""
-    with np.load(path, allow_pickle=True) as bounce_npz_data:
-        census = stored_census(bounce_npz_data)
-        b = {k: bounce_npz_data[k] for k in bounce_npz_data.files}
-    name = bounce_display_name(int(b['false_index']), int(b['true_index']),
-                               n_minima)
-    if census is None:
-        print(f"[SELECT {name}] {path} lacks a census key -- resumed "
-              f"untouched; eigenvalue_neg / eigenvalue_zero census it again with "
-              f"the same locator.")
-        return
-    if census['census_accept']:
-        print(f"[SELECT {name}] census ACCEPTED (index-1 bounce) -- entering "
-              f"the lnD computation.")
-        return
-    lines = '\n'.join(census_violations(b)) or '    (see the stored census)'
-    pointer = LEG_POINTER_MSG if is_decoupled(params, fields) else ''
-    raise SystemExit(
-        f"[ABORT SELECTION {name}] the selected bounce FAILED the census "
-        f"acceptance rule\n(ONE n=0 negative mode and ONE n=1 translation zero "
-        f"mode).  Dangerous crossings beyond those two:\n{lines}\n"
-        + OPEN_PROBLEM_MSG + pointer)
 
 
 # --------------------------------------------------------------------------- #
-#  Step 4b: the REFERENCE profile of the bounce sensitivity indicator          #
+#  Step 5: the REFERENCE profile of the bounce sensitivity indicator          #
 # --------------------------------------------------------------------------- #
-def reference_profile(R, phi_b, pot_prime, pair_name, name):
-    """The REFERENCE profile the bounce sensitivity indicator is evaluated
-    against: the same boundary-value solve (bvp_polish) at the tighter
-    tolerances POLISH_TOL_REF, tightest first, on the kept domain and
-    tabulated on the kept grid R (eval_R=R), so the two profiles differ by
-    SOLUTION error only, and gated like the kept one
-    (assert_bounce_endpoints).  Stored as phi_b_ref with its
-    tolerance bounce_ref_tol; assemble_lnD_vgeneral_phi_v2 computes eps_bounce
-    from it (A1_fin, A2_fin and A3 of both profiles by the production
-    add-back and moment code).  Returns (phi_b_ref (nR, N), tol_ref);
-    NaN-filled and NaN when no tolerance converged (the assembler then
-    prints that the indicator could not be evaluated, with the reason; it is
-    never set to zero)."""
+def reference_profile(R, phi_b, pot_prime, pair_name):
+    """The reference profile of the bounce sensitivity indicator eps_bounce:
+    the same boundary-value solve (bvp_polish), started from the bounce, at
+    the tighter tolerances POLISH_TOL_REF (the tightest first), on the same
+    domain and tabulated on the same radial grid R, so that the two profiles
+    differ by the error of the solve only; checked by GUARD BOUNCE-ENDPOINT
+    like the bounce.  assemble_lnD_vgeneral_phi_v2 compares A1_fin, A2_fin
+    and A3 of the two profiles in eps_bounce.  Returns (phi_b_ref (nR, N),
+    tol_ref), both NaN when no tolerance converged (eps_bounce is then
+    reported as not evaluated, never as zero)."""
     for tol_ref in POLISH_TOL_REF:
         try:
             polish_result_ref = bvp_polish(R, phi_b, pot_prime, tol=tol_ref, eval_R=R)
@@ -726,32 +527,42 @@ def reference_profile(R, phi_b, pot_prime, pair_name, name):
             assert_bounce_endpoints(polish_result_ref['phi_b'], pot_prime,
                                     pair_name)
         except Exception as exc:
-            print(f"  [BOUNCE-REFERENCE] {name}: reference solve at "
-                  f"tol={tol_ref:g} failed ({type(exc).__name__}: {exc}) -- "
-                  f"trying the next tolerance")
+            print(f"  [BOUNCE-REFERENCE] {pair_name}: reference solve at "
+                  f"tol={tol_ref:g} failed ({type(exc).__name__}: {exc})")
             continue
-        print(f"  [BOUNCE-REFERENCE] {name}: reference profile at "
-              f"tol={tol_ref:g} on the kept grid ({len(R)} nodes) stored as "
-              f"phi_b_ref")
+        print(f"  [BOUNCE-REFERENCE] {pair_name}: reference profile at "
+              f"tol={tol_ref:g} on the radial grid R of the bounce ({len(R)} "
+              f"nodes) stored as phi_b_ref")
         return np.asarray(polish_result_ref['phi_b'], float), float(tol_ref)
-    print(f"  [BOUNCE-REFERENCE] {name}: no reference profile at ANY "
-          f"tolerance in {POLISH_TOL_REF} -- phi_b_ref stored NaN; "
+    tolerances = ', '.join(f'{tol:g}' for tol in POLISH_TOL_REF)
+    print(f"  [BOUNCE-REFERENCE] {pair_name}: no reference profile at any "
+          f"of the tolerances {tolerances} -- phi_b_ref stored NaN; "
           f"assemble_lnD_vgeneral_phi_v2 reports the bounce sensitivity "
           f"indicator as not evaluated, never zero")
     return np.full(np.shape(phi_b), np.nan), float('nan')
 
 
 # --------------------------------------------------------------------------- #
-#  Step 5: the npz schema (ONE write per bounce, never rewritten)              #
+#  The two files of stage 0: the vacua, and the bounce                        #
 # --------------------------------------------------------------------------- #
+def vacua_arrays(vacua):
+    """The vacuum list as the two arrays both files of this stage store and
+    the plot codes read: vacuum_labels (n_vacua,) and vacuum_positions
+    (n_vacua, N), original field space frame, TV first, FV last."""
+    return dict(
+        vacuum_labels=np.array([vacuum['label'] for vacuum in vacua]),
+        vacuum_positions=np.array([vacuum['point'] for vacuum in vacua], float))
+
+
 def bounce_npz_payload(R, phi_b, phi_b_orig, params, fields,
-                       false_vac, true_vac, S_E, iF, iT, tag, pair_name,
-                       mass_basis_L, census, phi_b_ref, bounce_ref_tol, m2,
-                       seed_range):
-    """The ONE npz schema (module docstring), written ONCE so its bytes
-    (= its provenance fingerprint) never change.  `tag` is the RUN tag;
-    `pair_name` the human pair string; `census` the bounce_census dict
-    (already under its npz key names census_*)."""
+                       false_vac, true_vac, S_E, iF, iT, pair_name,
+                       L_matrix, census, phi_b_ref, bounce_ref_tol, m2,
+                       vacua):
+    """The content of the bounce file, written once: every later stage stamps
+    its output with the checksum of this file (bounce_sha).  `pair_name` is
+    the bounce name <false>_<true>, iF and iT the places of its two vacua in
+    the vacuum list `vacua`, `census` the dict of bounce_census (under its
+    key names census_*)."""
     return dict(
         params=np.asarray(params, float),
         fields=np.array(list(fields)),
@@ -763,180 +574,54 @@ def bounce_npz_payload(R, phi_b, phi_b_orig, params, fields,
         S_E=float(S_E),
         false_index=int(iF),
         true_index=int(iT),
-        tag=tag,
         pair_name=pair_name,
-        mass_basis_L=np.asarray(mass_basis_L, float),
-        # the vacuum-search box (LO, HI) of the catalogue; empty = the box
-        # derived from the couplings (the gallery plot rebuilds the same one)
-        seed_range=np.asarray(seed_range or (), float),
-        # ---- census (bounce_census: the located crossings, each an
-        # eigenvalue omega^2 = -s2, ascending in s2; keys census_*) ----
+        L_matrix=np.asarray(L_matrix, float),
+        **vacua_arrays(vacua),
+        # the mode census (bounce_census), keys census_*
         **census,
-        # ---- the reference profile of the bounce sensitivity indicator
-        # (assemble_lnD_vgeneral_phi_v2 computes eps_bounce from it) ----
+        # the reference profile of eps_bounce and its tolerance
         phi_b_ref=np.asarray(phi_b_ref, float),
         bounce_ref_tol=float(bounce_ref_tol),
-        # ---- provenance ----
-        bounce_method=(f'CT seed (phitol {SEED_PHITOL:g}) + solve_bvp '
-                       f'(seed->solve->gate)'),
+        # the pipeline version and the stamp of the potential (m_i^2 and the
+        # couplings) that every stage file carries
         code_version=VGENERAL_PHI_PIPELINE_VERSION,
-        # stamped with THIS run's model (params, fields), exactly as every
-        # downstream stage stamps its own output -- params + fields always
-        # come from this run's explicit model, so the bounce can never
-        # disagree with anything descended from it.
         potential_id=potential_id(m2, params, fields),
     )
 
 
-# --------------------------------------------------------------------------- #
-#  Vacuum catalogue, pair enumeration, naming                                  #
-# --------------------------------------------------------------------------- #
-def minima_catalogue(params, fields, seed_range=None):
-    """THE vacuum catalogue of a model: find_all_minima (V ascending) under
-    the seed box `seed_range` = (LO, HI) -- None = the box build_guesses
-    derives from the couplings (Cauchy root bound of grad V).  ONE Newton
-    sweep per run: main() calls it once and hands `minima` down to the menu,
-    the pair loop, the gallery and the selection (the gallery plot code calls
-    it for its own run)."""
-    return find_all_minima(params, fields, seed_range)
-
-
-def enumerate_bounce_pairs(minima):
-    """Every (iF, iT) of the catalogue with V(minima[iF]) GENUINELY above
-    V(minima[iT]) -- the degeneracy tolerance is 1e-12 of the potential's own
-    energy scale, so symmetry-degenerate vacua get no bounce."""
-    vac_values = [m["V"] for m in minima]
-    if not vac_values:
-        return []
-    V_scale = max(max(vac_values) - min(vac_values),
-                  max(abs(v) for v in vac_values))
-    V_gap_tol = 1e-12 * V_scale
-    pairs = []
-    for iF in range(len(minima)):
-        for iT in range(len(minima)):
-            if iF != iT and vac_values[iF] - vac_values[iT] > V_gap_tol:
-                pairs.append((iF, iT))
-    return pairs
-
-
-def vacuum_label(i, n_minima):
-    """The label of catalogue minimum i (naming spec in the module
-    docstring): TV0 for the deepest (i = 0), FV0 for the highest
-    (i = n_minima - 1), M<i> in between (the M-number is the catalogue
-    index).  A vacuum keeps its label in every bounce it belongs to."""
-    i, n = int(i), int(n_minima)
-    if i == 0:
-        return 'TV0'
-    if i == n - 1:
-        return 'FV0'
-    return f'M{i}'
-
-
-def bounce_display_name(iF, iT, n_minima):
-    """The user-facing bounce NAME <falseLabel>_<trueLabel>: the labels of
-    its false and its true vacuum."""
-    return vacuum_label(iF, n_minima) + '_' + vacuum_label(iT, n_minima)
-
-
-def pair_from_name(name, n_minima):
-    """Parse a bounce name into catalogue indices (iF, iT): the NAME
-    '<falseLabel>_<trueLabel>' of two vacuum labels TV0 / M<i> / FV0
-    (`n_minima`, the catalogue size, inverts FV0 -> n-1) or the raw FILE form
-    'F<i>_T<j>'.  Whether the pair is a downward bounce the caller decides
-    (enumerate_bounce_pairs).  Raises ValueError (the menu re-prompts on it;
-    the CLI turns it into its own abort)."""
-    s = str(name).strip().upper()
-    m = re.fullmatch(r'F(\d+)_T(\d+)', s)
-    if m:
-        return int(m.group(1)), int(m.group(2))
-    m = re.fullmatch(r'(TV0|FV0|M\d+)_(TV0|FV0|M\d+)', s)
-    if not m:
-        raise ValueError(
-            f"bounce name {name!r} is not '<falseLabel>_<trueLabel>' with both "
-            f"labels in {{TV0, M<i>, FV0}} (e.g. FV0_TV0, M2_TV0, FV0_M1), nor "
-            f"the raw file form F<i>_T<j>.")
-    n = int(n_minima)
-    indices = []
-    for label in m.groups():
-        if label == 'TV0':
-            indices.append(0)
-        elif label == 'FV0':
-            indices.append(n - 1)
-        elif 1 <= int(label[1:]) <= n - 2:
-            indices.append(int(label[1:]))
-        else:
-            raise ValueError(
-                f"bounce name {name!r}: the label {label} does not exist ({n} "
-                f"minima: {', '.join(vacuum_label(k, n) for k in range(n))}).")
-    return indices[0], indices[1]
-
-
-def catalogue_indices(minima, false_vac, true_vac, pair_npz):
-    """Resolve a stored bounce's endpoints to catalogue indices (iF, iT) by
-    COORDINATES -- the stable identity across runs (a changed seed box
-    renumbers the minima).  Tolerance: FALSE_VAC_OFFSET_MAX of the vacuum
-    separation; `pair_npz` names the file in the abort text."""
-    minima_points = np.array([np.asarray(m['point'], float) for m in minima])
-    false_vac = np.asarray(false_vac, float)
-    true_vac = np.asarray(true_vac, float)
-    sep = float(np.linalg.norm(true_vac - false_vac))
-    tol = FALSE_VAC_OFFSET_MAX * sep
-    indices = []
-    for role, pt in (('false', false_vac), ('true', true_vac)):
-        i = int(np.argmin(np.linalg.norm(minima_points - pt[None, :], axis=1)))
-        d = float(np.linalg.norm(minima_points[i] - pt))
-        if d > tol:
-            raise RuntimeError(
-                f'[ABORT GALLERY-PLOT] {os.path.basename(str(pair_npz))}: its '
-                f'stored {role} vacuum {np.round(pt, 6)} matches NO minimum '
-                f'of the current catalogue (nearest is {np.round(minima_points[i], 6)} '
-                f'at distance {d:.3e} > {tol:.3e}).  The catalogue was built '
-                f'with a different --seed-range than the bounce was solved '
-                f'with -- rerun with the seed range of the solve.')
-        indices.append(i)
-    return indices[0], indices[1]
-
-
-def _fmt_point(pt):
-    return '(' + ', '.join(f'{v: .6f}' for v in np.asarray(pt).ravel()) + ')'
-
-
-def print_vacuum_catalogue(minima):
-    """Print the catalogue with its global labels (start of every run)."""
-    n = len(minima)
-    print("Local minima of the potential, sorted by V ascending; V is quoted "
-          "without the constant monomial c.  Labels: TV0 = the deepest minimum "
-          "(the highest hilltop of -V), M1, M2, ... the next ones upwards, "
-          "FV0 = the highest minimum (the lowest hilltop of -V); a bounce is "
-          "named <falseLabel>_<trueLabel>:")
-    for i, m in enumerate(minima):
-        print(f"  {vacuum_label(i, n):<4s} (index {i}): phi = "
-              f"{_fmt_point(m['point'])}   V = {m['V']: .6f}")
-
-
-def list_bounces(fields, minima):
-    """Print the menu of every downward bounce pair of the catalogue, named
-    per the labeling spec, then return without computing anything."""
-    pairs = enumerate_bounce_pairs(minima)
-    print(f"Fields: {fields}")
-    print_vacuum_catalogue(minima)
-    if not pairs:
-        print("\nNo downward (false, true) vacuum pairs "
-              "(need two minima with V_false > V_true).")
-        return
-    print("\nAvailable bounces (rerun with --pair <name>; the raw file form "
-          "F<i>_T<j> works too):")
-    for (iF, iT) in pairs:
-        name = bounce_display_name(iF, iT, len(minima))
-        print(f"  {name:<12s} (file F{iF}_T{iT}): "
-              f"false={_fmt_point(minima[iF]['point'])} "
-              f"V={minima[iF]['V']: .6f}, "
-              f"true={_fmt_point(minima[iT]['point'])} "
-              f"V={minima[iT]['V']: .6f}")
+def assert_stored_bounce(bounce_npz, params, fields, false_vac, true_vac,
+                         pair_name):
+    """GUARD BOUNCE-FILE: a bounce file that already exists under the tag of
+    the run is not solved again, so it must hold the bounce asked for: the
+    same fields and couplings (compared exactly: both come from the
+    --couplings text) and the same two vacua (another --seed-range can give
+    the same labels to other vacua)."""
+    with np.load(bounce_npz) as stored:
+        stored_fields = tuple(str(f) for f in stored['fields'])
+        stored_params = np.asarray(stored['params'], float)
+        stored_false_vac = np.asarray(stored['false_vac'], float)
+        stored_true_vac = np.asarray(stored['true_vac'], float)
+    # the largest distance of a stored vacuum from the vacuum asked for
+    offset_max = FALSE_VAC_OFFSET_MAX * np.linalg.norm(true_vac - false_vac)
+    if not (stored_fields == tuple(fields)
+            and np.array_equal(stored_params, params)
+            and np.linalg.norm(stored_false_vac - false_vac) <= offset_max
+            and np.linalg.norm(stored_true_vac - true_vac) <= offset_max):
+        raise SystemExit(
+            f"[ABORT BOUNCE-FILE] {bounce_npz} exists and holds another bounce "
+            f"than {pair_name} of this potential (other fields, couplings or "
+            f"vacua; another --seed-range can give the same labels to other "
+            f"vacua):\n"
+            f"  stored:   fields {stored_fields}, false vacuum "
+            f"{np.round(stored_false_vac, 8)}, true vacuum "
+            f"{np.round(stored_true_vac, 8)}\n"
+            f"  this run: fields {tuple(fields)}, false vacuum "
+            f"{np.round(false_vac, 8)}, true vacuum {np.round(true_vac, 8)}\n"
+            f"Start again with another --tag or --data-dir.")
 
 
 # --------------------------------------------------------------------------- #
-#  CLI parsers (terminal potential entry: --fields and --couplings)            #
+#  The potential from the command line: --fields and --couplings              #
 # --------------------------------------------------------------------------- #
 def parse_fields(spec):
     """'x,y,z' -> validated fields tuple (distinct single lowercase letters,
@@ -956,139 +641,53 @@ def parse_couplings(spec):
             raise RuntimeError(
                 f"[ABORT] --couplings term {term!r} is not 'name=value' "
                 f"(e.g. 'x2=-2.0,y2=-2.0,xy2=1.0,x4=1.0,y4=1.0').")
-        name, val = term.split('=', 1)
+        name, value = term.split('=', 1)
         name = name.strip()
         try:
-            couplings[name] = float(val.strip())
+            couplings[name] = float(value.strip())
         except ValueError:
             raise RuntimeError(
                 f"[ABORT] --couplings value for {name!r} is not a number: "
-                f"{val.strip()!r}.")
+                f"{value.strip()!r}.")
     return couplings
 
 
 # --------------------------------------------------------------------------- #
-#  Orchestration (CLI, resume, selection)                                      #
+#  The stage: the vacua, then the bounce of --pair, its census and the gate   #
 # --------------------------------------------------------------------------- #
-def _assert_requested_vacua(path, req_fv, req_tv, pair_name, how):
-    """Fail loud unless the bounce npz at `path` was solved for the vacuum
-    COORDINATES the requested pair resolves to under the CURRENT
-    --seed-range.  `req_fv` is None when no pair was requested.  Both callers
-    make sure first that the file is of the requested potential, so it is a
-    bounce npz of the one schema (bounce_npz_payload: vacua AND catalogue
-    indices) with the requested field count."""
-    if req_fv is None:
-        return
-    with np.load(path, allow_pickle=True) as bounce_npz_data:
-        have_fv = np.asarray(bounce_npz_data['false_vac'], float)
-        have_tv = np.asarray(bounce_npz_data['true_vac'], float)
-        have = (f"F{int(bounce_npz_data['false_index'])}"
-                f"_T{int(bounce_npz_data['true_index'])}")
-    sep = float(np.linalg.norm(req_tv - req_fv))
-    tol = FALSE_VAC_OFFSET_MAX * sep
-    d_fv = float(np.linalg.norm(have_fv - req_fv))
-    d_tv = float(np.linalg.norm(have_tv - req_tv))
-    if d_fv > tol or d_tv > tol:
-        raise SystemExit(
-            f'[ABORT BOUNCE-PAIR] {path} ({how}) was solved for DIFFERENT '
-            f'vacua than the requested pair {pair_name} resolves to under the '
-            f'current --seed-range.\n'
-            f'  stored    false_vac = {np.round(have_fv, 8)}, '
-            f'true_vac = {np.round(have_tv, 8)}   [stored pair {have}]\n'
-            f'  requested false_vac = {np.round(req_fv, 8)}, '
-            f'true_vac = {np.round(req_tv, 8)}   [requested {pair_name}]\n'
-            f'  distances {d_fv:.3e} / {d_tv:.3e} exceed {tol:.3e} '
-            f'(= {FALSE_VAC_OFFSET_MAX:g} of the vacuum separation '
-            f'{sep:.6f}).\n'
-            f'  A different --seed-range finds a different set of minima and '
-            f'RENUMBERS them, so the SAME pair name means a different pair.  '
-            f'Delete {path} (and any bounce_gen/ files of the old seed box), '
-            f'or use a fresh --data-dir (bounce_gen/ is shared by every tag).')
-
-
-def same_potential(bounce_npz_data, params, fields):
-    """True when the bounce file `bounce_npz_data` (an open npz, or a dict of
-    its arrays) was solved for the potential of this run: the same field
-    names and the same couplings.  The couplings are compared EXACTLY: both
-    vectors are float parses of --couplings text (couplings_to_params), so
-    the same model gives bit-identical floats; a tolerance here would be an
-    absolute coupling scale of its own.  A file without `fields` cannot be
-    checked and counts as a different potential."""
-    return ('fields' in bounce_npz_data
-            and tuple(str(v) for v in np.asarray(bounce_npz_data['fields']).ravel())
-            == tuple(fields)
-            and np.array_equal(np.asarray(bounce_npz_data['params'], float), params))
-
-
-def _assert_same_potential(path, params, fields, what):
-    """Fail loud unless the bounce npz at `path` was solved for the potential
-    of this run (same_potential).  A data folder holds the bounces of ONE
-    potential, so this runs on the tagged bounce being resumed (main) and on
-    every pair file of bounce_gen before the pair loop
-    (generate_all_bounces): a file of another potential is never reused,
-    removed or overwritten."""
-    with np.load(path, allow_pickle=True) as bounce_npz_data:
-        if 'fields' not in bounce_npz_data.files:
-            raise SystemExit(
-                f'[ABORT BOUNCE-SCHEMA] {path} stores no `fields` key -- a '
-                f'pre-schema bounce npz whose model cannot be verified.  Run '
-                f'this potential with a new --data-dir.')
-        same = same_potential(bounce_npz_data, params, fields)
-        have = np.asarray(bounce_npz_data['params'], float)
-        have_fields = tuple(str(f) for f in np.asarray(bounce_npz_data['fields']).ravel())
-    if not same:
-        raise SystemExit(
-            f'[ABORT BOUNCE-PARAMS] {path} ({what}) was solved for a '
-            f'DIFFERENT potential (fields/couplings) than requested.  A data '
-            f'folder holds the bounces of ONE potential: run this potential '
-            f'with a new --data-dir.\n'
-            f'  stored fields:    {have_fields}\n'
-            f'  requested fields: {fields}\n'
-            f'  stored params:    {have}\n'
-            f'  requested params: {params}')
-
-
 def main():
     ap = argparse.ArgumentParser(
-        description='vgeneral_phi_v2 stage 0: terminal potential entry + the '
-                    'pair-loop bounce gallery + selection')
-    add_standard_cli(ap)   # the uniform CLI prefix; --bounce-npz is unused
-    #                        here (this stage WRITES the bounce)
-    ap.add_argument('--pair', default=None,
-                    help='bounce NAME <falseLabel>_<trueLabel> (FV0_TV0, '
-                         'M1_TV0, FV0_M2, ...) or the raw file form F<i>_T<j>; '
-                         'see --list-bounces / --select-bounce.  Without it '
-                         '(and without --select-bounce) the pair menu is '
-                         'printed and the stage aborts.')
-    ap.add_argument('--pair-name', action='store_true',
-                    help='print the bounce NAME of --pair (given as a name or '
-                         'in the file form) and EXIT; the production driver '
-                         'names its automatic data tag with it')
-    ap.add_argument('--select-bounce', action='store_true',
-                    help='INTERACTIVE bounce selection: after solving ALL '
-                         'downward pairs and plotting the gallery, ask which '
-                         'bounce to use (type its NAME).  Ignores --pair.')
-    ap.add_argument('--fields', default=None,
+        description='vgeneral_phi_v2 stage 0.  Without --pair: the vacua of '
+                    'the potential, printed and stored.  With --pair: the '
+                    'bounce between two of them, its mode census and the '
+                    'gate (exactly one negative eigenvalue).')
+    add_standard_cli(ap)   # --bounce-npz is not used: this stage writes it
+    # without --tag the bounce file is bounce_data_vgeneral_phi_v2.npz
+    ap.set_defaults(tag='vgeneral_phi_v2')
+    ap.add_argument('--fields', required=True,
                     help="comma-separated scalar field names, e.g. 'x,y,z' "
-                         "(distinct single lowercase letters; 'c' reserved). "
-                         "REQUIRED: the pipeline ships no built-in model.")
-    ap.add_argument('--couplings', default=None,
-                    help="the potential couplings as 'name=value,...' over "
-                         "the degree-<=4 monomials of the declared --fields "
+                         "(distinct single lowercase letters; 'c' reserved)")
+    ap.add_argument('--couplings', required=True,
+                    help="the couplings of the potential as 'name=value,...' "
+                         "over the monomials of degree <= 4 of --fields "
                          "(e.g. 'x2=-2,y2=-2,xy2=1,x2y2=0.15,x4=1,y4=1'); "
-                         "unlisted monomials are 0, an unknown name raises.  "
-                         "REQUIRED: the pipeline ships no built-in "
-                         "potential.")
-    ap.add_argument('--list-bounces', action='store_true',
-                    help='print the vacuum catalogue (global labels) and the '
-                         'menu of every downward pair, then EXIT')
+                         "unlisted monomials are 0, an unknown name aborts")
+    ap.add_argument('--pair', default=None, metavar='FALSE_TRUE',
+                    help='the bounce, named by the labels of its false and of '
+                         'its true vacuum (FV_TV, M1_TV, FV_M0, ...).  Without '
+                         '--pair the vacua and their labels are printed and '
+                         'stored, and nothing else is computed.')
+    ap.add_argument('--pair-name', action='store_true',
+                    help='check --pair against the vacua, print the bounce '
+                         'name and stop; the driver names its automatic tag '
+                         'with it')
     ap.add_argument('--seed-range', default=None, metavar='LO,HI',
-                    help='vacuum-search seed box [LO,HI]^N (default: derived '
-                         'from the couplings by build_guesses, the Cauchy '
-                         'root bound of grad V).')
+                    help='the box [LO,HI]^N of the start points (seeds) of the '
+                         'vacuum search (default: the box of the Cauchy root '
+                         'bound of grad V, which contains every vacuum)')
     args = ap.parse_args()
 
-    # the vacuum-search box of THIS run (None = derived from the couplings)
+    # the box of the vacuum search (None = derived from the couplings)
     seed_range = None
     if args.seed_range is not None:
         try:
@@ -1101,117 +700,125 @@ def main():
                              f'(got {lo}, {hi})')
         seed_range = (lo, hi)
 
-    # ---- TERMINAL POTENTIAL ENTRY: the model must be given EXPLICITLY -----
-    if args.fields is None or args.couplings is None:
-        raise SystemExit(
-            "[ABORT] the model must be given EXPLICITLY -- this pipeline "
-            "ships NO built-in potential.  Pass BOTH --fields and "
-            "--couplings, e.g.\n"
-            "  --fields x,y --couplings "
-            "'c=1.2,x2=-2,y2=-2,xy2=1,x2y2=0.15,x4=1,y4=1'\n"
-            "(the example model of the README), or run "
-            "run_vgeneral_phi_v2_production.sh with the same flags.")
     fields = parse_fields(args.fields)
     params = couplings_to_params(parse_couplings(args.couplings), fields)
+    print("Fields:", tuple(fields))
+    print("Couplings:", ', '.join(
+        f'{name}={c_m:.12g}'
+        for name, c_m in zip(monomial_order(fields), params)))
 
-    # THE VACUUM CATALOGUE of this run: the one Newton sweep, handed down to
-    # the menu, the pair loop, the gallery and the selection.
-    try:
-        minima = minima_catalogue(params, fields, seed_range)
-    except RuntimeError as e:
-        raise SystemExit(str(e))        # e.g. [ABORT SEED-BOX]
-    n_minima = len(minima)
-
-    if args.list_bounces:
-        list_bounces(fields, minima)
-        return
-
-    # ---- --pair policy: no default pair -- every run without --pair /
-    #      --select-bounce gets the menu, then aborts.
-    if args.pair is None and not args.select_bounce:
-        list_bounces(fields, minima)
-        raise SystemExit('[ABORT] choose a pair: rerun with --pair <name> '
-                         '(menu above) or --select-bounce.')
-
-    # normalize --pair to catalogue indices (iF, iT), the FILE form F<i>_T<j>
-    # and COORDINATES (read by the resume check); --select-bounce sets the
-    # indices and the file form below.
-    req_fv = req_tv = None
-    if args.pair and not args.select_bounce:
-        try:
-            iF, iT = pair_from_name(args.pair, n_minima=n_minima)
-        except ValueError as e:
-            raise SystemExit(f'[ABORT] {e}  Run --list-bounces to see the '
-                             f'menu.')
-        if (iF, iT) not in enumerate_bounce_pairs(minima):
-            raise SystemExit(
-                f'[ABORT] --pair {args.pair!r} (file form F{iF}_T{iT}) is not '
-                f'a downward (false, true) pair of the {n_minima} minima found '
-                f'under --seed-range {seed_range or "(default)"} -- run '
-                f'--list-bounces to see the pairs that exist.')
-        if args.pair_name:
-            print(bounce_display_name(iF, iT, n_minima))
-            return
-        args.pair = f'F{iF}_T{iT}'
-        req_fv = np.asarray(minima[iF]['point'], float)
-        req_tv = np.asarray(minima[iT]['point'], float)
-
-    # the tagged bounce npz of THIS run, the file every later stage reads;
-    # its name comes from stage_paths (the one naming rule every stage reads)
-    tagged_npz = stage_paths(args.data_dir, args.tag)['bounce']
-
-    # ---- RESUME: the tagged bounce already exists ---------------------------
-    if os.path.isfile(tagged_npz):
-        _assert_same_potential(tagged_npz, params, fields,
-                               'existing bounce being resumed')
-        _assert_requested_vacua(tagged_npz, req_fv, req_tv, args.pair,
-                                'existing bounce being resumed')
-        print(f'[bounce] {tagged_npz} exists with the requested '
-              f'fields+couplings -- skip (resume).')
-        if args.select_bounce:
-            print(f'NOTE: --select-bounce ignored -- {tagged_npz} already '
-                  f'exists; delete it (or use a new --tag) to re-select.')
-        assert_census_accepted(tagged_npz, params, fields, n_minima)
-        return
-
-    # ---- THE PAIR LOOP: solve EVERY downward pair ---------------------------
-    gen_dir = os.path.join(args.data_dir, 'bounce_gen')
-    os.makedirs(gen_dir, exist_ok=True)
-    generate_all_bounces(params=params, fields=fields, minima=minima,
-                         run_tag=args.tag, out_dir=gen_dir,
-                         seed_range=seed_range)
-
-    # ---- PLOT the whole gallery (ALL solved bounces, never a selection) -----
-    # deferred: bounce_gallery imports this module, so a header import would be circular
-    from bounce_gallery_vgeneral_phi_v2 import (bounce_gallery,
-                                                select_bounce_interactive)
-    gallery_dir = os.path.join(args.data_dir, 'gallery')
-    gallery_rows = bounce_gallery(gen_dir, params, fields, gallery_dir,
-                                  minima, show=args.select_bounce)
-
-    # ---- SELECT (by NAME) ---------------------------------------------------
-    if args.select_bounce:
-        iF, iT = select_bounce_interactive(gallery_rows, minima, gallery_dir)
-        args.pair = f'F{iF}_T{iT}'
-    gen_npz = os.path.join(gen_dir, f'bounce_data_{args.pair}.npz')
-    if not os.path.isfile(gen_npz):
-        have = sorted(f for f in os.listdir(gen_dir)
-                      if f.startswith('bounce_data_') and f.endswith('.npz'))
+    # ---- the vacua of the potential (find_all_minima: the local minima of
+    #      V, sorted by V ascending, each with its label) --------------------
+    vacua = find_all_minima(params, fields, seed_range)
+    print("\nThe vacua of the potential, in the original field space frame.  "
+          "TV = the true vacuum, the highest\npoint of the inverted potential "
+          "-V; M0, M1, ... the vacua below it; FV = the false vacuum, the "
+          "lowest\n(equal heights: ordered by their coordinates).  The "
+          "heights are given without the constant term c of V:")
+    print(vacua_list(vacua, fields))
+    if len(vacua) < 2:
         raise SystemExit(
-            f'[ABORT BOUNCE-GEN] the requested pair {args.pair} has NO '
-            f'bounce: its solve was rejected above (see the '
-            f'[BOUNCE-GEN FAILED] line naming it for the reason) and '
-            f'{gen_npz} does not exist.\n'
-            f'  bounces that DID solve in {gen_dir}: '
-            f'{have if have else "none"}')
+            f"[ABORT VACUA] a bounce needs two vacua, and the search found "
+            f"{len(vacua)}.  If the potential has more vacua, search again "
+            f"over another box (--seed-range LO,HI): the seeds of the search "
+            f"can miss the basin of a vacuum.")
+    # all vacua of one height (vacuum_degeneracy_tol, the rule of
+    # vacua_of_pair): no two of them have a bounce
+    V_values = [vacuum['V'] for vacuum in vacua]
+    V_spread = max(V_values) - min(V_values)
+    equal_height_tol = vacuum_degeneracy_tol(vacua)
+    if V_spread <= equal_height_tol:
+        raise SystemExit(
+            f"[ABORT VACUA] a bounce needs two vacua of different height, and "
+            f"the {len(vacua)} vacua found have one height (their V differ by "
+            f"at most {V_spread:.3e}, within the tolerance "
+            f"{equal_height_tol:.3e} of equal heights; vacua far from the "
+            f"origin of field space: shift the fields so that they lie near "
+            f"it).  If the potential has more vacua, search again over "
+            f"another box (--seed-range LO,HI): the seeds of the search can "
+            f"miss the basin of a vacuum.")
+    os.makedirs(args.data_dir, exist_ok=True)
 
-    # ---- THE SELECTION GATE (the only census abort); then the selected
-    #      pair's npz becomes the tagged bounce of the run -------------------
-    assert_census_accepted(gen_npz, params, fields, n_minima)
-    shutil.copyfile(gen_npz, tagged_npz)
-    print(f'[bounce] SUMMARY: selected {bounce_display_name(iF, iT, n_minima)} '
-          f'(file F{iF}_T{iT}), fields {fields} -> {tagged_npz}')
+    # ---- WITHOUT --pair: the vacua are stored for their picture, and the
+    #      user chooses two of them ------------------------------------------
+    if args.pair is None:
+        vacua_npz = os.path.join(args.data_dir, VACUA_NPZ)
+        atomic_savez(vacua_npz, fields=np.array(list(fields)), params=params,
+                     **vacua_arrays(vacua))
+        print(f"\n[vacua] stored in {vacua_npz}")
+        return
+
+    # ---- WITH --pair: the bounce the user chose -----------------------------
+    iF, iT = vacua_of_pair(args.pair, vacua, fields)
+    pair_name = f"{vacua[iF]['label']}_{vacua[iT]['label']}"
+    if args.pair_name:
+        print(pair_name)
+        return
+    false_vac, true_vac = vacua[iF]['point'], vacua[iT]['point']
+    # bounce_data_<tag>.npz, the file every later stage reads
+    bounce_npz = stage_paths(args.data_dir, args.tag)['bounce']
+
+    if os.path.isfile(bounce_npz):
+        assert_stored_bounce(bounce_npz, params, fields, false_vac, true_vac,
+                             pair_name)
+        print(f"\n[bounce] {bounce_npz} holds the bounce {pair_name} of this "
+              f"potential: it is not solved again.")
+    else:
+        print("\n========================================================")
+        print(f"Bounce {pair_name} (original field space frame)")
+        print(f"  false vacuum {vacua[iF]['label']} = {false_vac}")
+        print(f"  true vacuum  {vacua[iT]['label']} = {true_vac}")
+        print("========================================================")
+        # 1. PRIMED FRAME
+        pot_prime = PrimedPotential(params, false_vac, fields)
+        assert_false_vacuum(pot_prime, false_vac, true_vac, pair_name)
+
+        # 2. SEED
+        R_seed, phi_seed = seed_profile(pot_prime, true_vac)
+
+        # 3. SOLVE, with the guards on the solved profile
+        R, phi_b, S_E = polish_profile(R_seed, phi_seed, pot_prime, pair_name)
+
+        # 4. CENSUS, on the background every later stage rebuilds from the
+        # bounce file (load_background): the squared masses m_i^2 at the false
+        # vacuum and the interaction Hessian U_int = H'(phi_b) - diag(m_i^2)
+        m2, _ = m2_and_mu(pot_prime)
+        U_int_matrix = interaction_hessian_matrix(pot_prime, phi_b)
+        census = bounce_census(R, U_int_matrix, m2, pair_name)
+
+        # 5. REFERENCE, the profile of the bounce sensitivity indicator
+        phi_b_ref, bounce_ref_tol = reference_profile(R, phi_b, pot_prime,
+                                                      pair_name)
+
+        # the bounce file; phi_b_orig is the bounce in the original field
+        # space frame
+        phi_b_orig = pot_prime.to_original(phi_b)
+        atomic_savez(bounce_npz, **bounce_npz_payload(
+            R=R, phi_b=phi_b, phi_b_orig=phi_b_orig, params=params,
+            fields=fields, false_vac=false_vac, true_vac=true_vac, S_E=S_E,
+            iF=iF, iT=iT, pair_name=pair_name,
+            L_matrix=pot_prime.L_matrix, census=census, phi_b_ref=phi_b_ref,
+            bounce_ref_tol=bounce_ref_tol, m2=m2, vacua=vacua))
+        print(f"\n[bounce] {pair_name}: S_E = {S_E:.6f} -> {bounce_npz}")
+
+    # 6. GATE, on the census the bounce file stores
+    with np.load(bounce_npz) as bounce_data:
+        census = stored_census(bounce_data)
+    if census is None:
+        raise SystemExit(
+            f"[ABORT BOUNCE-FILE] {bounce_npz} holds no mode census of this "
+            f"pipeline version, so the gate cannot read it.  Start again with "
+            f"another --tag or --data-dir.")
+    assert_one_negative_eigenvalue(census, pair_name,
+                                   is_decoupled(params, fields))
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except RuntimeError as guard:
+        # a guard stopped the stage ([ABORT <NAME>] ...): print its message
+        # alone, without the list of Python calls that led to it
+        if not str(guard).startswith('[ABORT'):
+            raise                      # not a guard: keep the traceback
+        raise SystemExit(str(guard))

@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
-"""plot_greensfct_coincident_renorm_v2.py -- every component of the RENORMALISED
-coincident Green's function against r, with its three pieces drawn separately
-so their assembly is visible, in the notation of the figure:
+"""plot_greensfct_coincident_renorm_v2.py -- the renormalized G(x, x, s2).
 
-    [G_{dim-reg, MSbar}(x, x, s^2)]_ij
-        = 1/(2 pi^2) sum_{n=0}^{n_max} (n+1)^2 [G^{(k>=2)}_n(r, r, s^2)]_ij
-          + [G^{(0)}_{dim-reg, MSbar}(s^2, mu)]_ij
-          + [G^{(1)}_{dim-reg, MSbar}(r, s^2, mu)]_ij
+Every entry of the renormalized coincident Green's function in position space
+against r, with its three terms drawn separately:
 
-(the numerical remainder = Dyson orders >= 2 summed over the waves n = 0 to
-n_max, and the two analytic add-backs of Dyson orders 0 and 1).  The values
-of s^2 and mu^2 stand in the figure title alone ("Renormalized coincident
-x-space Green's function at s^2 = ..., mu^2 = ..."); each panel is titled
-[G_{dim-reg, MSbar}(x, x)]_ij, the shared legend (the four objects of the
-formula above, without the values) sits right below the panel grid:
+    [G_{dim-reg,MSbar}(x, x, s2)]_ij
+        = 1/(2 pi^2) sum_{n=0}^{n_max} (n+1)^2 [G^(k>=2)_n(r, r, s2)]_ij
+          + [G^(0)_{dim-reg,MSbar}(s2, mu^2)]_ij
+          + [G^(1)_{dim-reg,MSbar}(r, s2, mu^2)]_ij,
+
+the stored G_ren_matrix (black) = G_dyson_geq2_matrix (blue) + G0_fv_ren_addback_matrix (green) +
+G1_ren_addback_matrix (orange): the partial wave sum without the two subtractionwaves
+(the Dyson orders k >= 2 in U_int) and the two finite addback terms, the MSbar values
+of the zeroth and the first Dyson term at the renormalization scale mu.
 
     python3 plot_greensfct_coincident_renorm_v2.py --s2 0.5
 
-reads: greensfct_coincident_renorm_v2_<tag>_s2<v>.npz (written by
-       add_on_greensfct/greensfct_coincident_renorm_v2.py) -- r_grid, G_ren,
-       G0_fv_ren_addback, G1_ren_addback, G_remainder, n_max, s2, mu
+READS   greensfct_coincident_renorm_v2_<tag>_s2<v>.npz, written by
+        add_on_greensfct/greensfct_coincident_renorm_v2.py: r_grid, G_ren_matrix,
+        G0_fv_ren_addback_matrix, G1_ren_addback_matrix, G_dyson_geq2_matrix, n_max, s2, mu
+WRITES  plot_greensfct_coincident_renorm_v2_<bounce>_s2<v>.png into the run's folder
+        pictures/pictures_<potential>_<bounce>/add_on_greensfct/ (or --out-dir)
 """
 import argparse
 import numpy as np
@@ -35,54 +36,56 @@ def main():
     args = ap.parse_args()
     resolve_tag(args)
     coincident_renorm_npz = load_npz(args.data_dir,
-                 f'greensfct_coincident_renorm_v2_{args.tag}'
-                 f'_s2{s2_filetag(args.s2)}.npz')
+                                     f'greensfct_coincident_renorm_v2_{args.tag}'
+                                     f'_s2{s2_filetag(args.s2)}.npz')
     r_grid = coincident_renorm_npz['r_grid']
-    G_ren, G0_fv_ren_addback, G1_ren_addback, G_remainder = (
-        coincident_renorm_npz[key] for key in
-        ('G_ren', 'G0_fv_ren_addback', 'G1_ren_addback', 'G_remainder'))
-    k = trim_edge(r_grid)                # drop the r->0 blow-up edge
-    r_grid, G_ren, G1_ren_addback, G_remainder = (
-        r_grid[k:], G_ren[k:], G1_ren_addback[k:], G_remainder[k:])
-    N = G_ren.shape[-1]
+    G_ren_matrix = coincident_renorm_npz['G_ren_matrix']
+    G0_fv_ren_addback_matrix = coincident_renorm_npz['G0_fv_ren_addback_matrix']
+    G1_ren_addback_matrix = coincident_renorm_npz['G1_ren_addback_matrix']
+    G_dyson_geq2_matrix = coincident_renorm_npz['G_dyson_geq2_matrix']
+    # drop the first ~4% of the grid, as in every figure here (the same r
+    # axis); G_ren and its three terms stay finite as r -> 0
+    k = trim_edge(r_grid)
+    r_grid, G_ren_matrix, G1_ren_addback_matrix, G_dyson_geq2_matrix = (
+        r_grid[k:], G_ren_matrix[k:], G1_ren_addback_matrix[k:], G_dyson_geq2_matrix[k:])
+    N = G_ren_matrix.shape[-1]
 
-    # the symbols of the docstring formula: the scheme subscript dim-reg over
-    # MSbar (a LaTeX \substack; mathtext has none, and a \genfrac subscript
-    # rides up to superscript height, \underset keeps dim-reg in the
-    # subscript position); the values of s^2 and mu go in the figure title
+    # the scheme subscript of the formula, dim-reg over MSbar (mathtext has
+    # no \substack; \underset keeps dim-reg at the height of a subscript)
     scheme = r'\underset{\overline{MS}}{\text{dim-reg}}'
     n_max = int(coincident_renorm_npz['n_max'])
 
     # the rows a bit further apart than the default: the two-line scheme
-    # subscript of the panel titles would touch the r label above them
-    # a picture <= 8 in wide (sizes: plot_common, the one set)
+    # subscript of the panel titles would touch the r label above them;
+    # a picture <= 8 in wide at N = 2
     fig, axes = plt.subplots(N, N, figsize=(3.7 * N, 2.9 * N), sharex=True,
                              gridspec_kw={'hspace': 0.38})
     axes = np.atleast_2d(axes)
     for i in range(N):
         for j in range(N):
             ax = axes[i, j]
-            ax.plot(r_grid, G_ren[:, i, j], color='k',
+            ax.plot(r_grid, G_ren_matrix[:, i, j], color='k',
                     label=rf'$[G_{{{scheme}}}(x,x)]_{{ij}}$')
-            ax.plot(r_grid, G_remainder[:, i, j],
+            ax.plot(r_grid, G_dyson_geq2_matrix[:, i, j],
                     color='tab:blue',
                     label=rf'$\frac{{1}}{{2\pi^2}}\sum_{{n=0}}^{{{n_max}}}'
                           rf'(n+1)^2\,[G^{{(k\geq 2)}}_n(r,r)]_{{ij}}$')
-            ax.axhline(G0_fv_ren_addback[i, j], color='tab:green',
+            ax.axhline(G0_fv_ren_addback_matrix[i, j], color='tab:green',
                        label=rf'$[G^{{(0)}}_{{{scheme}}}]_{{ij}}$')
-            ax.plot(r_grid, G1_ren_addback[:, i, j],
+            ax.plot(r_grid, G1_ren_addback_matrix[:, i, j],
                     color='tab:orange',
                     label=rf'$[G^{{(1)}}_{{{scheme}}}(r)]_{{ij}}$')
-            # channel numbers = indices + 1 (phi'_1 is index 0); aligned at
-            # its bottom, so the MSbar under dim-reg stays above the frame
+            # the field components counted from 1 (phi'_1 is index 0); the
+            # title aligned at its bottom, so the MSbar under dim-reg stays
+            # above the frame
             ax.set_title(rf'$[G_{{{scheme}}}(x,x)]_{{{i + 1}{j + 1}}}$',
                          va='bottom')
             ax.set_xlabel(r'$r$'); ax.grid(True)
     fig.suptitle(r"Renormalized coincident $x$-space Green's function at "
                  rf'$s^2={float(coincident_renorm_npz["s2"]):g}$, '
                  rf'$\mu^2={float(coincident_renorm_npz["mu"]) ** 2:.6g}$', y=1.0372)
-    # ONE shared legend OUTSIDE, right below the panel grid (every panel draws
-    # the same four objects), read row by row in the order of the docstring
+    # one legend for all panels, right below the panel grid (every panel draws
+    # the same four curves), read row by row in the order of the docstring
     # formula: the legend fills column by column, so the handles are
     # interleaved
     hh, ll = axes[0, 0].get_legend_handles_labels()

@@ -1,49 +1,28 @@
 #!/usr/bin/env python3
-"""plot_lnD_ren_numerical_part_vs_s2_vgeneral_phi_v2.py -- the numerical part of the
-final result ln D' against Lambda^2, the cutoff of every s^2-integral:
-    the computed part (blue) up to the cutoff, the cutoff (dotted) and the
-    blue curve evaluated there (big dot).
+"""plot_lnD_ren_numerical_part_vs_s2_vgeneral_phi_v2.py -- the numerical part
+of lnD_ren = ln(D'_{dim-reg,MSbar}) against the cutoff Lambda^2 of the s2
+integrals, up to s2_max (dotted):
 
-Drawn by lnD_ren_parts_common.part_figure (the six figures of the final
-result -- numerical part, analytical part and both summed, against Lambda^2
-and against n_c -- share their panels, legends and axis texts); the
-contributions are computed ONCE, by lnD_ren_parts_common.contributions (with
-all its gates).
+    numerical part = -Int_0^{Lambda^2} ds2 sigma_dang(s2) - 5 ln(m_f^2)
+                     + ln|omega2_00| + sum_{n=2..n_max} I_n(Lambda^2)
+                     + A1_fin - A2_fin/2.
 
-Output: <out-dir>/plot_lnD_ren_numerical_part_vs_s2_vgeneral_phi_v2_<bounce>.png
-(<bounce> = the bounce name from the bounce npz pair_name, e.g. M2_TV0;
-figure names never carry the run tag/date).
+READS   lnD_ren_<tag>.npz, sector_n0_<tag>.npz, sector_n1_<tag>.npz, the band
+        slices and the bounce file.
+WRITES  plot_lnD_ren_numerical_part_vs_s2_vgeneral_phi_v2_<bounce>.png into
+        --out-dir (default: the run's folder
+        pictures/pictures_<potential>_<bounce>/computation/).
 """
-import argparse
 import os
 import sys
-
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
 
 sys.dont_write_bytecode = True
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from lnD_ren_parts_common_vgeneral_phi_v2 import contributions, part_figure
-from plot_common_vgeneral_phi_v2 import (add_standard_plot_cli, bounce_label,
-                                         resolve_run, save)
-
-
-def main():
-    ap = argparse.ArgumentParser(
-        description='vgeneral_phi_v2: the numerical part of the final result ln D\' '
-                    'against Lambda^2')
-    add_standard_plot_cli(ap)
-    args = ap.parse_args()
-    resolve_run(args)      # bare invocation: auto-discover tag + bounce npz
-    fig = part_figure(contributions(args), 's2', 'numerical')
-    save(fig, args.out_dir,
-         f'plot_lnD_ren_numerical_part_vs_s2_vgeneral_phi_v2_{bounce_label(args)}.png')
-    plt.close(fig)
+from lnD_ren_parts_common_vgeneral_phi_v2 import main
 
 
 if __name__ == '__main__':
-    main()
+    main('s2', 'numerical')

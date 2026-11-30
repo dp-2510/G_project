@@ -1,11 +1,14 @@
-#!/usr/bin/env python3
-"""plot_toolbox_v2.py -- the shared toolbox of the plot codes: locate the
-npz written by the matching add_on_greensfct code (same CLI), and save every
-figure into the run's folder pictures/pictures_<potential>_<bounce>/
-add_on_greensfct/ inside the pipeline (plot_common.figure_folder)."""
+"""plot_toolbox_v2.py -- the shared toolbox of the add-on figures.
+
+It holds the command line of the plot codes (add_plot_cli, resolve_tag), the
+reader of the npz that the matching add_on_greensfct code wrote (load_npz),
+the writer of a figure into the run's folder
+pictures/pictures_<potential>_<bounce>/add_on_greensfct/ inside the pipeline
+(savefig), the N x N grid of 3-D surfaces of the radial Green's function
+(surface_grid) and the cut of the small-r edge of the radial grid
+(trim_edge)."""
 import glob
 import os
-import re
 import sys
 
 import numpy as np
@@ -15,18 +18,17 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 from matplotlib.ticker import MaxNLocator
 
+# make the modules of computation/ and plot_computation/ importable
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ADDON = os.path.join(os.path.dirname(_HERE), 'add_on_greensfct')
 _COMP = os.path.join(os.path.dirname(_HERE), 'computation')
 _PLOTS = os.path.join(os.path.dirname(_HERE), 'plot_computation')
-for _p in (_COMP, _ADDON, _PLOTS):
+for _p in (_COMP, _PLOTS):
     if _p not in sys.path:
         sys.path.insert(0, _p)
-# s2_filetag / bounce_name: the pipeline's two filename pieces
-# (pipeline_helpers_vgeneral_phi_v2), re-exported here so the plot codes
-# import from this toolbox only
-from pipeline_helpers_vgeneral_phi_v2 import bounce_name, s2_filetag
-from plot_common_vgeneral_phi_v2 import figure_folder, thick_titles
+# the plot codes take all their helpers from this toolbox, also s2_filetag
+# (the s^2 tag of a file name) and bounce_label (the bounce name of a figure)
+from pipeline_helpers_vgeneral_phi_v2 import s2_filetag, tag_of_bounce_npz
+from plot_common_vgeneral_phi_v2 import bounce_label, figure_folder, save
 
 
 def add_plot_cli(parser, need_n=False):
@@ -38,7 +40,8 @@ def add_plot_cli(parser, need_n=False):
                             help='the wave n of the npz to plot')
     parser.add_argument('--data-dir',
                         default=os.environ.get('VGENERAL_PHI_DATA', '.'),
-                        help='where the compute code wrote its npz')
+                        help='where the compute code wrote its npz (default '
+                             '$VGENERAL_PHI_DATA, else the current folder)')
     parser.add_argument('--tag', default=None,
                         help='run tag in the npz filenames (default: derived '
                              'from the unique bounce_data_<tag>.npz in '
@@ -51,112 +54,72 @@ def add_plot_cli(parser, need_n=False):
 
 
 def resolve_tag(args):
-    """Fill a missing --tag from the data dir: the unique bounce_data_<tag>
-    .npz wins; ambiguity aborts listing the candidates (never guessed)."""
-    if getattr(args, 'tag', None) is not None:
-        return args
-    hits = sorted(glob.glob(os.path.join(args.data_dir, 'bounce_data_*.npz')))
-    tags = sorted({re.match(r'bounce_data_(.+)\.npz$',
-                            os.path.basename(h)).group(1) for h in hits})
-    if len(tags) == 1:
+    """Fill a missing --tag from the one bounce_data_<tag>.npz in --data-dir
+    (none or several: abort with the candidates), then set args.bounce_npz
+    to bounce_data_<tag>.npz in --data-dir, the bounce file that names every
+    figure (bounce_label) and its folder (savefig)."""
+    if args.tag is None:
+        hits = sorted(glob.glob(os.path.join(args.data_dir, 'bounce_data_*.npz')))
+        tags = [tag_of_bounce_npz(h) for h in hits]
+        if len(tags) != 1:
+            raise SystemExit('[ABORT] --tag not given and it cannot be derived '
+                             f'uniquely from {args.data_dir!r} (candidates: {tags}) '
+                             '-- pass --tag.')
         args.tag = tags[0]
         print(f'[TAG] auto-discovered run tag: {args.tag}')
-        return args
-    raise SystemExit('[ABORT] --tag not given and it cannot be derived '
-                     f'uniquely from {args.data_dir!r} (candidates: {tags}) '
-                     '-- pass --tag.')
+    args.bounce_npz = os.path.join(args.data_dir, f'bounce_data_{args.tag}.npz')
+    return args
 
 
-def closest_stored_s2(data_dir, stem_prefix, s2):
-    """The stored s^2 tags of every npz `<stem_prefix>_s2<tag>*.npz` in
-    data_dir and the one closest to `s2` -- what the abort of a missing
-    s^2-tagged file reports, so the user re-runs with a value that exists.
-    Returns (closest or None, sorted list of stored values)."""
-    stored = []
-    for path in glob.glob(os.path.join(data_dir, f'{stem_prefix}_s2*.npz')):
-        tag = os.path.basename(path).split('_s2', 1)[1].split('.npz')[0]
-        try:
-            stored.append(float(tag.replace('p', '.')))
-        except ValueError:
-            continue
-    stored = sorted(set(stored))
-    if not stored:
-        return None, stored
-    return min(stored, key=lambda v: abs(v - s2)), stored
-
-
-def load_npz(data_dir, stem):
-    path = os.path.join(data_dir, stem)
+def load_npz(data_dir, npz_name):
+    """Open the npz file npz_name that the matching add_on_greensfct code wrote
+    into data_dir.  A missing file aborts with the s^2 tags of the files of this
+    code that are there (s2_filetag: s^2 = 0.5 -> 0p500000)."""
+    path = os.path.join(data_dir, npz_name)
     if not os.path.isfile(path):
-        hint = ''
-        if '_s2' in stem:
-            prefix = stem.split('_s2', 1)[0]
-            want = stem.split('_s2', 1)[1].split('.npz')[0]
-            try:
-                near, stored = closest_stored_s2(data_dir, prefix,
-                                                 float(want.replace('p', '.')))
-            except ValueError:
-                near, stored = None, []
-            hint = (f' s2-value not available; closest stored s2 = {near:g} '
-                    f'(stored: {", ".join(f"{v:g}" for v in stored)}).'
-                    if near is not None else
-                    ' s2-value not available; no stored s2 of this code yet.')
-        raise RuntimeError(f'[ABORT] {path} not found.{hint} Run the matching '
-                           f'add_on_greensfct compute code first.')
+        prefix = npz_name.rsplit('_s2', 1)[0]       # the name without its s^2 tag
+        stored = sorted(os.path.basename(p)[len(prefix) + 3:-4] for p in
+                        glob.glob(os.path.join(data_dir, f'{prefix}_s2*.npz')))
+        raise SystemExit(f'[ABORT] {path} not found.  Run the matching '
+                         f'add_on_greensfct code with this --s2 (and --n) '
+                         f'first; s^2 tags stored: {", ".join(stored) or "none"}.')
     print(f'[READ] {path}')
-    return np.load(path, allow_pickle=True)
+    return np.load(path)
 
 
 def savefig(fig, args, name):
-    """Write one figure into --out-dir, by default the run's folder
-    pictures/pictures_<potential>_<bounce>/add_on_greensfct/ named by the
-    run's bounce npz (plot_common.figure_folder), and close it."""
-    out_dir = args.out_dir or figure_folder('add_on_greensfct',
-                                            run_bounce_npz(args))
-    thick_titles(fig)                    # every title thicker (plot_common)
-    os.makedirs(out_dir, exist_ok=True)
-    out = os.path.join(out_dir, name)
-    fig.savefig(out, dpi=160, bbox_inches='tight')
+    """Write the figure as `name` at 160 dpi into --out-dir, by default the
+    run's folder pictures/pictures_<potential>_<bounce>/add_on_greensfct/
+    (figure_folder of the bounce file), and close it."""
+    out_dir = args.out_dir or figure_folder('add_on_greensfct', args.bounce_npz)
+    save(fig, out_dir, name, dpi=160)
     plt.close(fig)
-    print(f'[WROTE] {out}')
 
 
-def surface_grid(r, rp, M, suptitle, limit,
-                 title_fmt=r'$[G(r,r\prime)]_{{ij}}$'):
-    """An N x N grid of surface panels (mpl_toolkits Axes3D,
-    ax.plot_surface) of the matrix-valued M[a, b, i, j] over x = r (first
-    axis of M) and y = r' (second axis), one panel per component (i, j),
-    every grid point drawn.  All panels share ONE scale: the height, the z
-    axis and the colour run up to `limit` in every panel (a component
-    larger than it is cut flat there, exactly where its colour saturates),
-    from 0 when no entry of M is negative, else from -limit; ONE colour bar
-    right of the grid, in the middle, reads off the heights (the z axes
-    carry no ticks).  The colours are RdBu_r centred on 0 (white = 0).  NaN
-    entries (e.g. a masked diagonal) leave a gap in the surface.
-
-    title_fmt is a template for the panel titles: the marker {ij} is
-    replaced by the two channel numbers of the panel's component.  Returns
-    the figure."""
-    N = M.shape[-1]
-    if not limit > 0:                  # an identically zero matrix: drawn
-        limit = 1.0                    # flat and white
-    lower = -limit if np.nanmin(M) < 0 else 0.0
+def surface_grid(r, rp, G_n_matrix, suptitle, limit, title_fmt):
+    """The N x N grid of 3-D surfaces of the radial Green's function G_n with
+    the axes [r, r', i, j]: panel (i, j) draws [G_n(r, r')]_ij over the plane
+    (r, r'), every grid point.  All panels share one scale: height and color
+    run up to `limit`, from 0 when no entry of G_n is negative, else from
+    -limit; an entry beyond the scale is cut flat.  One color bar right of the
+    grid reads off the heights (RdBu_r, white = 0).  title_fmt is the panel
+    title; {ij} in it becomes the indices of the panel, counted from 1.
+    Returns the figure."""
+    N = G_n_matrix.shape[-1]
+    lower = -limit if np.nanmin(G_n_matrix) < 0 else 0.0
     cmap = plt.get_cmap('RdBu_r')
     norm = mcolors.Normalize(-limit, limit)
     X, Y = np.meshgrid(r, rp, indexing='ij')                  # X=r, Y=r'
-    # the layout in fractions of the figure, the same for every N: panel
-    # rectangles 0.94/N wide on a column pitch 0.92/N and 0.88/N high on a
-    # row pitch 1/N, each 3-D box zoomed by 1.1 to fill its rectangle; the
-    # colour bar in the column right of the grid; <= 8 in wide at N = 2
-    # (sizes: plot_common, the one set)
+    # the layout in fractions of the figure, the same for every N (one
+    # rectangle per panel, the color bar right of the grid); <= 8 in wide
+    # at N = 2
     fig = plt.figure(figsize=(3.725 * N, 3.525 * N))
     for i in range(N):
         for j in range(N):
             ax = fig.add_axes([j * 0.92 / N, (N - 1 - i) / N,
                                0.94 / N, 0.88 / N], projection='3d')
-            # height AND colour are the component value, both clipped to
-            # the shared scale; NaN heights are simply not drawn
-            z = np.clip(M[:, :, i, j], lower, limit)
+            # height and color: the entry [G_n]_ij, clipped to the shared scale
+            z = np.clip(G_n_matrix[:, :, i, j], lower, limit)
             ax.plot_surface(X, Y, z, facecolors=cmap(norm(z)), rstride=1,
                             cstride=1, linewidth=0, antialiased=False,
                             shade=False)
@@ -167,7 +130,7 @@ def surface_grid(r, rp, M, suptitle, limit,
             ax.set_title(title_fmt.replace('{ij}', f'{i + 1}{j + 1}'),
                          y=0.97)
             ax.set_box_aspect(None, zoom=1.1)
-            # no background: a neighbour never hides this panel's labels
+            # no background: a neighbor never hides this panel's labels
             ax.patch.set_visible(False)
     top = 1.0 - 1.0 / N + 0.88 / N             # top edge of the panel grid
     cax = fig.add_axes([0.945, top / 2 - 0.36 / N, 0.022, 0.72 / N])
@@ -176,7 +139,7 @@ def surface_grid(r, rp, M, suptitle, limit,
     bar.locator = MaxNLocator(nbins=4)
     bar.update_ticks()
     # the figure title 0.19 in above the panel grid (any N); anchored at its
-    # BOTTOM, so a title of several lines grows upwards
+    # bottom, so a title of several lines grows upwards
     fig.suptitle(suptitle, y=top + 0.054 / N, va='bottom')
     # the saved picture is cut to its tight bounding box, which ignores the
     # labels of 3-D axes: an invisible mark below the figure's bottom edge
@@ -185,30 +148,13 @@ def surface_grid(r, rp, M, suptitle, limit,
     return fig
 
 
-def trim_edge(r, frac=0.04):
-    """Index from which to plot: the first ~4% of the grid sits in the
-    K_nu(kappa r)/r blow-up (~ r^-(nu+1) as r -> 0) next to the engine's
-    start radius r_start = R[1]/2
-    (greens_function_vgeneral_phi_v2), where the partial-wave remainder is far from converged and would drown
-    every panel's y-scale.  The stored npz always keeps the full grid."""
-    return max(3, int(frac * len(r)))
-
-
-def run_bounce_npz(args):
-    """The run's bounce npz, bounce_data_<tag>.npz in --data-dir: it names
-    every figure (bounce_label) and the figure folder (savefig)."""
-    return os.path.join(args.data_dir, f'bounce_data_{args.tag}.npz')
-
-
-def bounce_label(args):
-    """The BOUNCE NAME for figure filenames (e.g. 'M2_TV0'): the run's
-    bounce npz (run_bounce_npz), read through pipeline_helpers.bounce_name
-    (key pair_name).  Figure names carry the bounce name + the (n, s^2)
-    tags -- enough to tell two parameter choices apart -- never the run
-    date.  Fail-loud: no bounce npz, or one without pair_name, aborts."""
-    p = run_bounce_npz(args)
-    if not os.path.isfile(p):
-        raise SystemExit(f'[ABORT] bounce npz {p} not found -- the figure '
-                         f'name needs its pair_name.')
-    with np.load(p, allow_pickle=True) as bounce_npz_data:
-        return bounce_name(bounce_npz_data)
+def trim_edge(r):
+    """Index of the first plotted radius: the first 4% of the radial grid
+    (at least 3 points), next to r_start ~ 0, are left out of every figure
+    here.  There the free modefunction B^+_i = K_nu(kappa_i r)/r grows like
+    r^-(nu+1) and the diagonal [G_n(r, r, s2)]_ii like 1/(2 nu r^2), and with
+    it the diagonal of the unrenormalized G(x, x, s2): drawn, they would
+    stretch the y-scale.  h^pm and the renormalized G(x, x, s2) stay finite
+    there (h^- -> 0, h^+ -> C^T - 1); they are cut alike, so that every
+    figure has the same r axis.  The npz keep the full grid."""
+    return max(3, int(0.04 * len(r)))

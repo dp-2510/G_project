@@ -1,89 +1,30 @@
-#!/usr/bin/env python3
-"""greensfct_toolbox_v2.py -- the shared toolbox of the nine add_on_greensfct
-codes (writes no file): the two h-branches, the constant Wronskian C and the
-coincident wave of one (n, s2).  The add-on has no physics of its own: the
-objects below come from the production engine's assembly
-GreensFunction.branch_objects (computation/greens_function_vgeneral_phi_v2.py),
-solved on the same bounce background (load_background) as the determinant.
+"""greensfct_toolbox_v2.py -- shared functions of the Green's-function add-on.
 
-READS   bounce_data_<tag>.npz (stage 0, README level 1) through
-        load_background: R, U_int, m2, mu, N -- the background of every
-        add-on code (background_and_engine); band_cutoffs_<tag>.npz
-        (stage 1, level 2): n_max, the wave cutoff of the run (read_n_max,
-        opened by the trunk's fingerprint-checked load_stage_npz).
-WRITES  nothing itself; save_greensfct_npz is the ONE writer every add-on
-        code calls (atomic_savez plus the pipeline's provenance stamp).
-HOW     the functions, in the order a code calls them:
-        add_greensfct_cli + resolve_bounce (the shared options; the bounce
-        npz and the run tag) -> background_and_engine (load_background ->
-        GreensFunction) -> check_cli (--s2 above -min_i m_i^2, --n and
-        --n-max not negative) -> radial_grid (the output grid r_start .. r_max)
-        -> solve_branches (engine.branch_objects at one (n, s2): h^pm, C,
-        C^-1, G_bracket and its Dyson orders; aborts when s2 sits AT a
-        crossing of the wave) -> coincident_wave, the summand of the two
-        coincident codes: [G_n(r,r)]_ij = W_ij [G_bracket]_ij and its
-        Dyson-order >= 2 remainder, with the FV weight
-        [W]_ij = K_nu(kappa_i r) I_nu(kappa_j r)/r^2 of fv_weight_matrix
-        (formed in log space from log_bessel_tables).  log_bessel_tables
-        also serves the off-coincident and pole codes; chebyshev_U gives
-        the angular weight (n+1) U_n(cos Theta) of the off-coincident wave
-        sums; save_greensfct_npz writes every output.
+The add-on (run by hand, outside the driver) computes the Green's function itself.  This file
+holds what its codes share: the command line, the bounce and the h-ODE engine, the branch
+solve of one partial wave n at one s2 and the coincident wave of the partial wave n,
 
-THE OBJECTS (all from branch_objects), and what each one is:
+    [G_n(r, r, s2)]_ij = K_nu(kappa_i r) I_nu(kappa_j r)/r^2 [G_matrix(r)]_ij,
+    [G_matrix]_ij     = sum_ab [delta_ia + h^+_{ia}] [C^-1]_ba [delta_jb + h^-_{jb}]
+                       = delta_ij + [G_matrix_born_order_1 + G_matrix_born_order_2
+                                     + G_matrix_geq3]_ij,
+    kappa_i = sqrt(m_i^2 + s2),  nu = n + 1,  C = 1 + h^-(inf),
 
-    h^{a,pm}_{n,i}(r,s^2)   the two h-matrix branches: the deviation of the
-                            exact radial solutions from the free Bessel
-                            solutions, '-' grown outward from r_start ~ 0
-                            (regular), '+' grown inward from r_max (decaying;
-                            h^+ = h^+' = 0 there, U_int = 0 beyond r_max)
-    C[a, b] = delta_ab + h^-[a, b](inf)
-            = delta_ab + h^-[a, b](r_max)
-              + r_max I_nu K_nu(kappa_a r_max) h^-'[a, b](r_max)
-                            the constant Wronskian of the two branches, read
-                            off at r_max as value + slope of the regular
-                            branch (engine.h_minus_inf; U_int = 0 beyond
-                            r_max); det C(n, s2) = 0 exactly when -s2 is an
-                            eigenvalue of wave n
-    [G_bracket]_ik = sum_ab [1+h^+]_ia [C^-1]_ba [1+h^-]_kb
-                            the coincident bracket (code bracket_outer): the
-                            radial Green's function at r' = r without its
-                            FV weight,
-        [G_n(r, r)]_ik = K_nu(kappa_i r) I_nu(kappa_k r)/r^2 [G_bracket]_ik
-    [G_bracket_born_order_1]_ik = [h1^+]_ik + [h1^-]_ki - [C_born_order_1]_ki
-                            the first Dyson order of the bracket, from the
-                            h-ODE linearised in U_int (h1^pm, and
-                            C_born_order_1 = h1^-(inf)): the bracket of the
-                            tadpole term -G_FV U_int G_FV at r' = r, whose
-                            n-sum diverges logarithmically
-    G_bracket_born_order_2, G_bracket_geq3
-                            the second Dyson order and the exact remainder
-                            of orders >= 3 of the bracket (the engine's
-                            Born orders 2 and >= 3); their sum is the
-                            Dyson-order >= 2 bracket that coincident_wave
-                            hands to the renormalised code
-    BORN AND DYSON ORDERS.  The engine splits the h-ODE and the bracket by
-    powers of U_int and calls the parts Born orders (C_born_order_1/2,
-    G_bracket_born_order_1/2, G_bracket_geq3); for the Green's function they
-    are its Dyson orders: Dyson order k of the coincident wave G_n(r, r) is
-    the FV weight K_nu I_nu / r^2 times Born order k of the bracket.  Objects
-    the add-on forms itself are named by their Dyson order
-    (G_n_coinc_dyson_geq2, G0_fv_ren_addback, G1_ren_addback).
-    kappa_i = sqrt(m2_i + s2), nu = n+1   (engine.kappa)
-    U_int   the interaction Hessian U_int(r) = H'(phi_b(r)) - diag(m2)
-              (pipeline_helpers.insertion, inside load_background): the
-              primed Hessian on the bounce minus its false-vacuum value, the
-              local insertion every interacting object is built from
+with G_matrix_born_order_1, G_matrix_born_order_2, G_matrix_geq3 the parts of G_matrix of
+Born order 1, 2 and >= 3 in U_int, as the engine names them.  Dyson order k of the wave is
+K_nu I_nu/r^2 times Born order k of G_matrix; the add-on names its own objects by their
+Dyson order (G_n_matrix_coinc_dyson_geq2).  The delta_ij gives the zeroth Dyson term of the
+wave, the free wave G^v_n(r, r), and G_matrix_born_order_1 the first Dyson term, the tadpole
+wave: the two subtractionwaves of the renormalized G_ren.  The h-fundamental matrices h^pm, C and
+G_matrix come from the engine (GreensFunction.solve_on_grid, branch_objects), solved on the same
+U_int(r) as for lnD_ren.
 
-The add-on keeps the pole terms of the two dangerous modes (n = 0 negative
-mode, n = 1 translation zero modes) inside its n = 0, 1 waves: they are
-removed by the trunk at the determinant level only
-(gbar_sector_vgeneral_phi_v2), and greensfct_dangerous_modes_v2.py exhibits
-them beside the full waves.  solve_branches therefore aborts when s2 sits AT
-a crossing of the wave (the full resolvent has its pole there).
+READS   bounce_data_<tag>.npz (load_background: R, U_int, m_i^2, mu); band_cutoffs_<tag>.npz
+        of stage 1: n_max, the default cutoff of the sums over the partial waves.
+WRITES  nothing; save_greensfct_npz writes the output file of every add-on code.
 """
 import glob
 import os
-import re
 import sys
 
 import numpy as np
@@ -101,41 +42,36 @@ from pipeline_helpers_vgeneral_phi_v2 import (load_background,
                                               load_stage_npz, stage_paths,
                                               atomic_savez,
                                               provenance_stamp,
-                                              radius_first)
+                                              radius_first, tag_of_bounce_npz)
 from fv_analytic_toolbox_vgeneral_phi_v2 import logI_and_logK_tables
 from mode_census_vgeneral_phi_v2 import constant_wronskian_and_floor
 
 
 # --------------------------------------------------------------------------- #
-#  CLI                                                                         #
+#  The command line and the bounce file                                       #
 # --------------------------------------------------------------------------- #
 def add_greensfct_cli(parser, need_n=False, need_r_grid=True):
-    """The uniform CLI of every add-on code:
-    --s2 (REQUIRED, the spectral parameter), --data-dir, --bounce-npz, --tag,
-    --n-r, and --n (REQUIRED) for the single-wave radial code.
-    need_r_grid=False drops --n-r (for codes without a user-chosen radial
-    grid: the r-independent FV matrix, the angle scan's fixed radii)."""
+    """The options every add-on code takes: --s2, --data-dir, --bounce-npz, --tag and --n-r,
+    which need_r_grid=False leaves out (a code without a radial output grid), and --n, which
+    need_n=True adds (a code of one partial wave)."""
     parser.add_argument('--s2', type=float, required=True,
-                        help='spectral parameter s^2 (REQUIRED; shifts '
-                             'every channel mass: '
-                             'kappa_i = sqrt(m_i^2 + s^2))')
+                        help='spectral parameter s2 (kappa_i = sqrt(m_i^2 + s2))')
     if need_n:
         parser.add_argument('--n', type=int, required=True,
-                            help='angular-momentum wave n (REQUIRED; nu = n+1)')
+                            help='partial wave n (nu = n + 1)')
     parser.add_argument('--data-dir',
                         default=os.environ.get('VGENERAL_PHI_DATA', '.'),
-                        help='data directory (output npz written here; '
-                             'default $VGENERAL_PHI_DATA)')
+                        help='the data folder of the run, where its stage files are read and '
+                             'the output npz is written (default $VGENERAL_PHI_DATA, else the '
+                             'current folder)')
     parser.add_argument('--bounce-npz',
                         default=os.environ.get('VGENERAL_PHI_BOUNCE_NPZ'),
                         help='bounce npz (default $VGENERAL_PHI_BOUNCE_NPZ, '
                              'else the unique bounce_data_*.npz in '
                              '--data-dir)')
     parser.add_argument('--tag', default=None,
-                        help='run tag used in the output filename (default: '
-                             'auto-discovered from the bounce npz filename '
-                             'bounce_data_<tag>.npz, or from a unique '
-                             'bounce_data_*.npz in --data-dir)')
+                        help='run tag in the output file name (default: from the '
+                             'bounce file name bounce_data_<tag>.npz)')
     if need_r_grid:
         parser.add_argument('--n-r', type=int, default=300,
                             help='number of radial output points (default 300)')
@@ -143,11 +79,10 @@ def add_greensfct_cli(parser, need_n=False, need_r_grid=True):
 
 
 def resolve_bounce(args):
-    """Resolve the bounce npz AND the run tag, with nothing model-specific:
-    the bounce is --bounce-npz (or $VGENERAL_PHI_BOUNCE_NPZ) if given, else
-    the unique bounce_data_*.npz in --data-dir; a missing --tag is derived
-    from the bounce filename bounce_data_<tag>.npz.  Ambiguity aborts and
-    lists the candidates -- nothing is ever guessed."""
+    """The bounce file and the run tag.  The bounce file is --bounce-npz (default
+    $VGENERAL_PHI_BOUNCE_NPZ), else the one bounce_data_*.npz in --data-dir; a missing --tag
+    is read from the file name bounce_data_<tag>.npz.  No bounce file, several, or a name
+    without a tag abort."""
     if args.bounce_npz:
         bounce_npz = args.bounce_npz
     else:
@@ -156,21 +91,16 @@ def resolve_bounce(args):
         if len(hits) == 1:
             bounce_npz = hits[0]
         elif not hits:
-            raise RuntimeError(
+            raise SystemExit(
                 '[ABORT] no --bounce-npz given, $VGENERAL_PHI_BOUNCE_NPZ '
                 f'unset, and no bounce_data_*.npz in {args.data_dir!r}.')
         else:
-            raise RuntimeError(
+            raise SystemExit(
                 '[ABORT] --bounce-npz not given and the data dir holds '
                 'several bounce files -- pass one explicitly:\n  '
                 + '\n  '.join(hits))
     if args.tag is None:
-        m = re.match(r'bounce_data_(.+)\.npz$', os.path.basename(bounce_npz))
-        if not m:
-            raise RuntimeError(
-                f'[ABORT] --tag not given and it cannot be derived from the '
-                f'bounce filename {os.path.basename(bounce_npz)!r} -- pass --tag.')
-        args.tag = m.group(1)
+        args.tag = tag_of_bounce_npz(bounce_npz)
         print(f'[TAG] auto-discovered run tag: {args.tag}')
     return bounce_npz
 
@@ -187,22 +117,22 @@ def read_n_max(data_dir, tag, bounce_npz):
 
 
 # --------------------------------------------------------------------------- #
-#  Background + engine                                                        #
+#  The background, the engine and the radial grid                             #
 # --------------------------------------------------------------------------- #
 def background_and_engine(bounce_npz):
-    """load_background -> the shared background dict (R, U_int, m2, mu, N)
-    and the production h-ODE engine built on it."""
+    """The background of the bounce file (load_background: R, U_int, m_i^2, mu, ...) and the
+    h-ODE engine GreensFunction built on it."""
     background = load_background(bounce_npz)
-    engine = GreensFunction(background['R'], background['U_int'], background['m2'])
+    engine = GreensFunction(background['R'], background['U_int_matrix'], background['m2'])
     return background, engine
 
 
 def check_cli(args, background):
-    """Abort on a command line no add-on code can evaluate, right after the
-    background is loaded: every kappa_i = sqrt(m_i^2 + s2) must be real and
-    positive, so --s2 must exceed -min_i m_i^2 (the continuum threshold,
-    background m_min2), and the wave --n and the wave cutoff --n-max must
-    not be negative."""
+    """Aborts, before any wave is solved, on a command line no add-on code can evaluate:
+    --s2 must lie above -min_i m_i^2, the threshold of the continuous spectrum, so that
+    every kappa_i = sqrt(m_i^2 + s2) is real and positive; --n and --n-max must not be
+    negative; the renormalization scale --mu, which stands in ln(kappa_i^2/mu^2), must be
+    positive."""
     s2_threshold = -background['m_min2']
     if not args.s2 > s2_threshold:
         raise SystemExit(f'[ABORT] --s2 must exceed -min_i m_i^2 = '
@@ -211,113 +141,103 @@ def check_cli(args, background):
                           ('--n-max', getattr(args, 'n_max', None))):
         if value is not None and value < 0:
             raise SystemExit(f'[ABORT] {option} must be >= 0 (got {value}).')
+    mu = getattr(args, 'mu', None)
+    if mu is not None and not mu > 0:
+        raise SystemExit(f'[ABORT] --mu must be positive (got --mu {mu:g}).')
 
 
 def radial_grid(engine, n_r):
-    """The output radial grid r_start .. r_max (the h-solve is sampled ON it;
-    LSODA's internal accuracy does not depend on the sampling density)."""
+    """The radial grid of the outputs: n_r equally spaced radii from r_start to r_max, the
+    radii where the - branch and the + branch start (the engine solves a branch only on a
+    grid with these two ends).  LSODA chooses its own steps; n_r only sets where the
+    solution is read out."""
     return np.linspace(engine.r_start, engine.r_max, int(n_r))
 
 
 # --------------------------------------------------------------------------- #
-#  The two branch solves at ONE (n, s2)                                        #
+#  The branch solve of one partial wave n at one s2                           #
 # --------------------------------------------------------------------------- #
 def solve_branches(engine, n, s2, r_grid):
-    """Solve the bundled h-ODE (h, h1, h2, h_geq3 per branch) at one (n, s2),
-    sampled on r_grid, and assemble the objects every code needs -- the
-    engine's ONE assembly, GreensFunction.branch_objects.
-
-    Returns its dict (npts = len(r_grid), N = field number):
-      h_plus, h_minus          (npts, N, N)  the full h of each branch
-      one_plus_h_plus          (npts, N, N)  1 + h^+(r)
-      one_plus_h_minus         (npts, N, N)  1 + h^-(r)
-      C, C_inv                 (N, N)        the constant Wronskian and its inverse
-      G_bracket                (npts, N, N)  sum_ab [1+h^+]_ia [C^-1]_ba [1+h^-]_kb
-      G_bracket_born_order_1   (npts, N, N)  first Dyson order of G_bracket - 1
-      G_bracket_born_order_2   (npts, N, N)  second Dyson order
-      G_bracket_geq3           (npts, N, N)  exact remainder, orders >= 3
-      kappa_i                  (N,)          shifted masses sqrt(m_i^2 + s2)
+    """Both branches of the partial wave n at s2, solved on r_grid by the engine
+    (GreensFunction.solve_on_grid, one point) and assembled by its branch_objects.  Returns
+    the dict of branch_objects (npts = len(r_grid)):
+      h_minus_matrix, h_plus_matrix
+                               (npts, N, N)  the h-fundamental matrices h^-(r), h^+(r)
+      one_plus_h_minus_matrix  (npts, N, N)  delta_ia + h^-_{ia}(r)
+      one_plus_h_plus_matrix   (npts, N, N)  delta_ia + h^+_{ia}(r)
+      C_matrix, C_inv_matrix   (N, N)        the constant Wronskian and its inverse
+      G_matrix                 (npts, N, N)  sum_ab [1 + h^+]_ia [C^-1]_ba [1 + h^-]_jb
+      G_matrix_born_order_1, G_matrix_born_order_2
+                               (npts, N, N)  its parts of Born order 1 and 2 in U_int
+      G_matrix_geq3            (npts, N, N)  its part of Born order >= 3
+      kappa_i                  (N,)          sqrt(m_i^2 + s2)
       nu                       ()            n + 1
-    Index order: every stack is [radius, row, column]; for h^pm the row is
-    the component i and the column the basis function a.
+    The stacks are [radius, field component i, basisfunction a], the parts of G_matrix
+    [radius, i, j].
 
-    Aborts when s2 sits AT a crossing of wave n: det C(n, s2) = 0 exactly
-    when -s2 is an eigenvalue of the wave, and there the full resolvent has
-    its pole u_i(r) u_j(r')/(omega^2 + s^2).  As in the census (mode_census),
-    a crossing is an eigenvalue of C at zero (det C is their product), here
-    of the C of branch_objects, whose inverse every add-on object carries.
-    An eigenvalue counts as zero below crossing_floor, the smaller of two
-    estimates of its accuracy:
-      * census_floor, the census's own floor
-        (mode_census.constant_wronskian_and_floor) -- too large at large n,
-        where |C - 1| grows without bound while the eigenvalues of C stay
-        O(1);
-      * engine.rtol, the engine's relative accuracy, times the size of C,
-        its largest |eigenvalue| but at least 1 (the identity part of C) --
-        too large at small n when a heavier channel feeds a lighter one (the
-        eigenvalues of a regular C then spread over many orders of
-        magnitude).
-    The census, which works only in n = 0 and 1, uses its floor alone; the
-    add-on builds every wave up to n_max and needs the smaller of the two.
+    GUARD CROSSING.  G_n is the full Green's function of the wave, not projected: at an
+    eigenvalue omega^2 = -s2 of the wave (for n = 0, 1 the negative mode and the zero
+    modes) det C = 0, C^-1 does not exist and G_n has a pole.  The solve aborts when an
+    eigenvalue of C is zero within crossing_floor, the smaller of two estimates of its
+    accuracy:
+      * census_floor, the floor of the mode census (mode_census.constant_wronskian_and_floor),
+        too large at high n, where an entry of C - 1 grows by many orders of magnitude
+        while the eigenvalues of C stay near 1;
+      * engine.rtol times the largest |eigenvalue| of C, at least 1 (the identity part of
+        C), too large at small n when a heavier field component feeds a lighter one (the
+        eigenvalues of C then spread over many orders of magnitude).
     """
-    branch_objects = engine.branch_objects(n, s2, r_grid)
+    state_minus = engine.solve_on_grid('-', n, s2, r_grid)[0]   # [0]: the one point (n, s2)
+    state_plus = engine.solve_on_grid('+', n, s2, r_grid)[0]
+    branch_objects = engine.branch_objects(n, s2, state_minus, state_plus)
     _, lam_C, census_floor = constant_wronskian_and_floor(
-        engine, n, s2, branch_objects['C'])
+        engine, n, s2, branch_objects['C_matrix'])
     lam = np.abs(lam_C)
     crossing_floor = np.minimum(census_floor,
                                 engine.rtol * max(1.0, float(np.max(lam))))
     k = int(np.argmin(lam / crossing_floor))    # the eigenvalue nearest its floor
     if lam[k] <= crossing_floor[k]:
         raise RuntimeError(
-            f'[ABORT CROSSING] wave n={n}: det C(n, s2={s2:g}) = 0 within the '
-            f'solver precision (an eigenvalue of C, {lam[k]:.2e}, '
-            f'is below its accuracy floor {crossing_floor[k]:.2e}) -- -s2 is an '
-            f'eigenvalue of this wave and the full resolvent has a pole there.  '
-            f'Choose another s2 (the pole term itself is exhibited by '
-            f'greensfct_dangerous_modes_v2.py).')
+            f'[ABORT CROSSING] partial wave n={n}: det C = 0 at s2={s2:g} within the '
+            f'accuracy of the solve (an eigenvalue of C, {lam[k]:.2e}, is below its '
+            f'accuracy floor {crossing_floor[k]:.2e}): omega^2 = -s2 is an eigenvalue '
+            f'of this wave, where G_n has a pole.  Choose another s2.')
     return branch_objects
 
 
 # --------------------------------------------------------------------------- #
-#  Log-Bessel tables, the FV weight, the angular weight, the coincident wave #
+#  The free modefunctions, the angular weight and the coincident wave         #
 # --------------------------------------------------------------------------- #
 def log_bessel_tables(nu, kappa_i, r_grid):
-    """(log I_nu(kappa_i r), log K_nu(kappa_i r)) for every channel i and grid
-    radius r, (N, nr) each: logI_and_logK_tables of the FV analytic toolbox
-    (with its large-order fallback where scipy's scaled value leaves the
-    float64 range) on the table of arguments kappa_i r."""
+    """(ln I_nu(kappa_i r), ln K_nu(kappa_i r)), shape (N, nr) each, for every field
+    component i and radius r of r_grid: logI_and_logK_tables of the Bessel toolbox (its
+    large-order form takes over where scipy's scaled values leave the range of float64)."""
     return logI_and_logK_tables(nu, np.outer(kappa_i, r_grid))
 
 
-def fv_weight_matrix(nu, kappa_i, r_grid, same_block):
-    """The FV weight of every coincident wave, (nr, N, N):
-
-        [W(r)]_ij = K_nu(kappa_i r) I_nu(kappa_j r) / r^2 = B^+_i(r) B^-_j(r),
-
-    the free decaying solution of channel i times the free regular solution
-    of channel j, so that [G_n(r, r)]_ij = [W]_ij [G_bracket]_ij entry by
-    entry.  Its diagonal is the free coincident wave (the false-vacuum
-    bracket is the identity; greensfct_fv_coincident_v2.fv_coincident_wave);
-    off the diagonal W is no Green's function, only the factor the bracket
-    multiplies.  Formed in log space: for i != j the product grows like
-    e^{(kappa_j - kappa_i) r} and could overflow float64 before the bracket
-    multiplies it.  Its exponent, log[I_nu K_nu](kappa_i r) < 0 plus
-    log I_nu(kappa_j r) - log I_nu(kappa_i r), stays below the cap
-    BESSEL_LOG_RATIO_MAX that the engine's BESSEL-RATIO guard has checked, in
-    the branch solve at this (n, s2), for every pair in the same block of
-    U_int.  A pair in different blocks (engine.same_block) has a bracket
-    entry of round-off size and no bound on its exponent: its weight is 0."""
+def fv_weight_matrix(nu, kappa_i, r_grid, same_block_matrix):
+    """The product of the free modefunctions in every coincident wave, shape (nr, N, N),
+        [W(r)]_ij = B^+_i(r) B^-_j(r) = K_nu(kappa_i r) I_nu(kappa_j r)/r^2,
+    so that [G_n(r, r, s2)]_ij = [W(r)]_ij [G_matrix(r)]_ij; its diagonal is the free wave
+    [G^v_n(r, r, s2)]_ii.  It is formed from logarithms, because K_nu and I_nu alone can
+    leave the range of float64.  For i, j in one block of U_int the exponent
+        ln K_nu(kappa_i r) + ln I_nu(kappa_j r)
+            = ln[I_nu K_nu](kappa_i r) + ln[I_nu(kappa_j r)/I_nu(kappa_i r)]
+    stays below BESSEL_LOG_RATIO_MAX: the first term is negative, and the second is the
+    ratio bounded by the engine's GUARD BESSEL-RATIO (checked at r_max, where it is
+    largest, in the branch solve at this (n, s2)).  A pair in different blocks
+    (engine.same_block_matrix) is not coupled: its weight is 0."""
     logI, logK = log_bessel_tables(nu, kappa_i, r_grid)      # (N, nr) each
-    log_fv_weight = np.where(same_block[:, :, None],
-                             logK[:, None, :] + logI[None, :, :], -np.inf)   # (i, j, r)
-    fv_weight = np.exp(log_fv_weight) / r_grid[None, None, :]**2
-    return radius_first(fv_weight)            # layout: (nr, N, N)
+    log_fv_weight_matrix = np.where(same_block_matrix[:, :, None],
+                                    logK[:, None, :] + logI[None, :, :], -np.inf)   # (i, j, r)
+    fv_weight_matrix_r = np.exp(log_fv_weight_matrix) / r_grid[None, None, :]**2
+    return radius_first(fv_weight_matrix_r)            # layout: (nr, N, N)
 
 
 def chebyshev_U(n_max, x):
     """U_0..U_n_max at scalar x by the stable recurrence
     U_0 = 1, U_1 = 2x, U_{n+1} = 2x U_n - U_{n-1} -- the angular weight
-    (n+1) U_n(cos Theta) of every position-space wave sum (U_n(1) = n+1)."""
+    (n+1) U_n(cos theta) of every position-space wave sum (U_n(1) = n+1)."""
     U = np.empty(n_max + 1)
     U[0] = 1.0
     if n_max >= 1:
@@ -328,34 +248,26 @@ def chebyshev_U(n_max, x):
 
 
 def coincident_wave(engine, n, s2, r_grid):
-    """ONE wave of the COINCIDENT matrix, (nr, N, N) each: the radial wave of
-    greensfct_off_coincident_radial_v2.build_G_n at r' = r, computed
-    directly on the diagonal,
-
-        G_n_coinc            = [G_n(r,r,s^2)]_ij
-                             = K_nu(kappa_i r) I_nu(kappa_j r)/r^2 [G_bracket]_ij
-        G_n_coinc_dyson_geq2 = K_nu(kappa_i r) I_nu(kappa_j r)/r^2
-                               [G_bracket_born_order_2 + G_bracket_geq3]_ij
-
-    Returns (G_n_coinc, G_n_coinc_dyson_geq2): the full wave (summed by the
-    unrenormalised code) and its exact Dyson-order >= 2 remainder (summed by
-    the renormalised code), formed from the engine's Born orders, never as the
-    full wave minus its free and tadpole waves.  The caller applies the
-    weight (n+1)^2/(2 pi^2).  Traced, sum_i Int dr 2 pi^2 r^3 (n+1)^2/(2 pi^2)
-    [.]_ii, these are the waves of the determinant path: G_n_coinc minus the
-    free wave gives the engine's Gbar_minus_fv(n, s2), and
-    G_n_coinc_dyson_geq2 gives Gbar_2 + delta_geq3 (GreensFunction
-    .gbar_traces, whose weight r I_nu K_nu(kappa_i r) is r^3 times the
-    diagonal of fv_weight_matrix); the determinant also subtracts Gbar_2 and
-    integrates delta_geq3 over s2."""
+    """The coincident wave of the partial wave n and its part of Dyson order >= 2 in U_int,
+    shape (nr, N, N) each, from one branch solve:
+        G_n_matrix_coinc            = [G_n(r, r, s2)]_ij        = [W]_ij [G_matrix]_ij,
+        G_n_matrix_coinc_dyson_geq2 = [G^(k>=2)_n(r, r, s2)]_ij
+                                    = [W]_ij [G_matrix_born_order_2 + G_matrix_geq3]_ij,
+    [W]_ij = K_nu(kappa_i r) I_nu(kappa_j r)/r^2 (fv_weight_matrix).
+    G_n_matrix_coinc_dyson_geq2 is the wave without its two subtractionwaves, the free wave
+    (delta_ij) and the tadpole wave (G_matrix_born_order_1); it is formed from the Born orders
+    2 and >= 3 of G_matrix, not as a difference of waves, so nothing large cancels.  The caller
+    applies the weight (n+1)^2/(2 pi^2).  Traced, (n+1)^2 sum_i Int dr r^3 [.]_ii, the two are
+    partial traces of the determinant (GreensFunction.G_partial_traces): G_n_matrix_coinc minus
+    the free wave gives G_partial_trace_n_minus_fv(n, s2), G_n_matrix_coinc_dyson_geq2 gives
+    G_partial_trace_n_born_order_2 + G_partial_trace_n_geq3."""
     branch_objects = solve_branches(engine, n, s2, r_grid)
-    fv_weight_matrix_n = fv_weight_matrix(branch_objects['nu'],
-                                              branch_objects['kappa_i'],
-                                              r_grid, engine.same_block)  # (nr, N, N)
-    G_n_coinc = fv_weight_matrix_n * branch_objects['G_bracket']
-    G_n_coinc_dyson_geq2 = fv_weight_matrix_n * (
-        branch_objects['G_bracket_born_order_2'] + branch_objects['G_bracket_geq3'])
-    return G_n_coinc, G_n_coinc_dyson_geq2
+    fv_weight_matrix_r = fv_weight_matrix(branch_objects['nu'], branch_objects['kappa_i'],
+                                          r_grid, engine.same_block_matrix)    # (nr, N, N)
+    G_n_matrix_coinc = fv_weight_matrix_r * branch_objects['G_matrix']
+    G_n_matrix_coinc_dyson_geq2 = fv_weight_matrix_r * (
+        branch_objects['G_matrix_born_order_2'] + branch_objects['G_matrix_geq3'])
+    return G_n_matrix_coinc, G_n_matrix_coinc_dyson_geq2
 
 
 # --------------------------------------------------------------------------- #
