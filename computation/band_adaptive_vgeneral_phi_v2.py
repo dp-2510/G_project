@@ -568,19 +568,23 @@ def main():
         if pinned or (s2_ok and n_ok):
             break
         # extend what has not passed.  s2: by the factor 1.25 (the grid then
-        # ends at the first node above).  n: by 25 %, or to the n_max at which
-        # |b| zeta5 + |c| zeta7 of the present fit falls to eps_n
-        # (watch_n_max_needed) if that is larger.  A band sum off the Baacke
-        # law extends both: the law holds for the sum over all waves up to
-        # about r_w sqrt(s2_max + m_min2), so the band may hold too few
-        # waves, or s2_max may still be too low
+        # ends at the first node above).  n: when the b and c terms of the
+        # present fit, |b| zeta5 + |c| zeta7, are above eps_n, to the n_max
+        # at which they fall to eps_n (watch_n_max_needed; it lies above the
+        # present n_max); in every other case (no fit window yet; the test
+        # of |a - A3| zeta3 or of a/A3, or the Baacke law, has failed) by
+        # 25 %.  A band sum off the Baacke law extends both directions: the
+        # law holds for the sum over all waves up to about
+        # r_w sqrt(s2_max + m_min2), so the band may hold too few waves, or
+        # s2_max may still be too low
         if not s2_ok:
             s2_target = 1.25 * s2_values[-1]
         if not n_ok or not baacke_law_holds(plateau):
-            n_max_target = int(np.ceil(1.25 * n_max_target))
-            if tail_fit:
-                n_max_target = max(n_max_target, watch_n_max_needed(
-                    tail_fit['b'], tail_fit['c'], args.eps_n))
+            if tail_fit and tail_fit['subleading_zeta_bound'] > args.eps_n:
+                n_max_target = watch_n_max_needed(
+                    tail_fit['b'], tail_fit['c'], args.eps_n)
+            else:
+                n_max_target = int(np.ceil(1.25 * n_max_target))
     else:       # the else of a for loop: no round ended with a break
         raise RuntimeError(f'[ABORT BAND-DRIVER] the watchers have not passed '
                            f'after {args.max_rounds} rounds (--max-rounds).')
