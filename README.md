@@ -93,15 +93,15 @@ prints what it computes into the terminal and into `results/run.log`; the run en
 six terms of lnD_ren, then lnD_ren, ln gamma and the decay rate gamma,
 
 ```text
-  lnD_ren                       =   +26.337132   the logarithm of the renormalized and projected fluctuation determinant
-  ln gamma                      =  -288.416784   2 ln(S_E/(2 pi)) - S_E - lnD_ren/2, S_E = 282.862385
-  gamma                         = 5.52309e-126   the decay rate per unit volume at one loop (a mass^4)
+  lnD_ren                       =   +26.334223   the logarithm of the renormalized and projected fluctuation determinant
+  ln gamma                      =  -288.415330   2 ln(S_E/(2 pi)) - S_E - lnD_ren/2, S_E = 282.862385
+  gamma                         = 5.53113e-126   the decay rate per unit volume at one loop (a mass^4)
 ```
 
 (gamma in the mass unit of the potential to the fourth power), and the line
 
 ```text
-[<time>] vgeneral_phi_v2 run done: lnD_ren -> <data-dir>/lnD_ren_<tag>.npz (n_max=80 s2_max=220.0 fit_n_start=23)
+[<time>] vgeneral_phi_v2 run done: lnD_ren -> <data-dir>/lnD_ren_<tag>.npz (n_max=80 s2_max=340.646 fit_n_start=23)
 ```
 
 The stage files of the run lie in the data folder with the run tag in their names, here the
@@ -111,8 +111,8 @@ and of couplings, the start): lnD_ren and every term it is assembled from in
 every code.
 
 **Check values of the example** (`--pair M1_TV`): S_E = 282.8624, omega2_00 = -0.302894,
-lnD_ren = +26.3371 at mu = 4.3624, ln gamma = -288.4168, with the cutoffs n_max = 80,
-s2_max = 220 and the fit window from fit_n_start = 23 found by the watchers.
+lnD_ren = +26.3342 at mu = 4.3624, ln gamma = -288.4153, with the cutoffs n_max = 80,
+s2_max = 340.646 and the fit window from fit_n_start = 23 found by the watchers.
 
 **Reading the result** in Python:
 
@@ -530,8 +530,8 @@ exactly as before.  One data folder can hold the runs of several bounces and pot
 under its own tag; step 1 overwrites its two files there.  After an update of the code start
 new runs in a new `--data-dir`: a resumed run reuses the files of the older code.
 
-**What a run costs.**  The run of the example takes about 8 minutes on a two-core laptop
-(measured on a partly loaded machine) with `BAND_JOBS=2` and writes about 3 MB into the data
+**What a run costs.**  The run of the example takes about 6 minutes on a two-core laptop
+(measured on a partly loaded machine) with `BAND_JOBS=2` and writes about 2.5 MB into the data
 folder.  Stage 1, the band, takes most of the time; set `BAND_JOBS` to the number of free
 cores.  The band needs more partial waves the larger the bubble wall radius r_w is in units of
 the inverse masses: a large bubble takes longer.

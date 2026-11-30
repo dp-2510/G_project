@@ -105,22 +105,24 @@ def band_s2_grid(s2_target, m_min2, r_w):
     the first node >= s2_target; that node is the cutoff s2_max of the grid.
         fixed nodes  from 1e-2 to 10 a geometric grid with 12 nodes per
                      decade (ratio 10^(1/12) between two neighboring nodes),
-                     from 10 to 1000 equally spaced nodes with the steps 2.5
-                     (to 50), 5 (to 300), 10 (to 500) and 25; all in units
-                     of s2_unit = max(1, m_min2/10)
+                     from 10 to 50 equally spaced nodes with the step 2.5;
+                     all in units of s2_unit = max(1, m_min2/10)
         below them   the geometric grid continued down to 1/10 of the lowest
                      s2 scale of the bounce, min(m_min2, 1/r_w^2)
-        above them   a geometric grid with the ratio 1.055
+        above them   the geometric grid with 12 nodes per decade continued
+                     up to the first node >= s2_target
+    Above 50 units the 12 nodes per decade suffice as they do below 10: the
+    partial traces of the waves n >= 2 are built from terms 1/(lambda + s2)
+    with eigenvalues lambda > 0 (the gate admits the one negative mode in
+    n = 0 only), and such a term changes over a few units of ln s2, however
+    large lambda is.
     Guard S2-STEP of stage 3 tests whether the nodes are dense enough; the
     watchers decide how far up the grid must reach."""
     # the unit of s2 of the fixed nodes: 1 for m_min2 <= 10; for a heavier
     # model the fixed nodes move up with its masses
     s2_unit = max(1.0, m_min2 / 10.0)
     s2_grid = s2_unit * np.concatenate([np.geomspace(1e-2, 10.0, 37),
-                                        np.arange(12.5, 50.0001, 2.5),
-                                        np.arange(55.0, 300.0001, 5.0),
-                                        np.arange(310.0, 500.0001, 10.0),
-                                        np.arange(525.0, 1000.0001, 25.0)])
+                                        np.arange(12.5, 50.0001, 2.5)])
     # below the fixed nodes: until the first node lies ten times below the
     # lowest s2 scale of the bounce.  G_partial_trace_n_geq3 varies on that scale, so it
     # is smooth below the first node, where stage 3 closes the strip
@@ -130,9 +132,10 @@ def band_s2_grid(s2_target, m_min2, r_w):
     # the fixed nodes are the same for every bounce.
     while s2_grid[0] > 1e-1 * min(m_min2, 1.0 / r_w**2):
         s2_grid = np.concatenate([s2_grid[0] / 10**(np.array([2.0, 1.0]) / 12), s2_grid])
-    # above the fixed nodes: up to the first node >= s2_target
+    # above the fixed nodes: 12 nodes per decade, as below 10, up to the
+    # first node >= s2_target
     while s2_grid[-1] < s2_target:
-        s2_grid = np.append(s2_grid, s2_grid[-1] * 1.055)
+        s2_grid = np.append(s2_grid, s2_grid[-1] * 10.0**(1.0 / 12.0))
     # every node rounded to 7 significant digits, the digits that its slice
     # file name and the command line of the engine workers carry
     # (band_s2_text); np.searchsorted gives the position of the first node
