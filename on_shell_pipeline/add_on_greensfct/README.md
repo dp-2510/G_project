@@ -22,13 +22,7 @@ first Dyson term    the loop Pi_ij(q^2) of two free Green's functions at the mom
 
 These are the counterterms of the determinant at the masses kappa_i^2 = m_i^2 + s2 (at s2 = 0 its
 tadpole and its fish counterterm).  G_ren_on_shell holds no renormalization scale and vanishes in the
-false vacuum.  From G_ren of the MSbar pipeline at the scale mu it differs by two local terms,
-
-```text
-[G_ren]_ij - [G_ren_on_shell]_ij = delta_ij tau_fin_fv(kappa_i^2) + C_ij(s2) [U_int(r)]_ij,
-tau_fin_fv(W^2) = W^2/(16 pi^2) [ln(W^2/mu^2) - 1],
-C_ij(s2)        = 1/(16 pi^2) Int_0^1 dxi ln(((1 - xi) kappa_i^2 + xi kappa_j^2)/mu^2).
-```
+false vacuum.
 
 ## The tree
 

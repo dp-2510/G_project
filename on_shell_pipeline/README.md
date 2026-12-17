@@ -10,12 +10,10 @@ rate per unit volume gamma = (S_E/(2 pi))^2 exp(-S_E - lnD_ren_on_shell/2), whic
 at its end together with ln gamma.  The codes of `add_on_greensfct/`, run by hand, compute the
 renormalized coincident Green's function G_ren_on_shell(x, x, s2), in the same on-shell scheme.
 
-**The on-shell scheme.**  This pipeline is the copy of the MSbar pipeline of this
-repository (every code outside the folder `on_shell_pipeline/`) with the renormalization of the
-determinant and of the Green's function changed; every other code is the same.  Two terms of
-ln D = sum_k (-1)^(k+1)/k Tr[(G^v U_int)^k] diverge, the tadpole (k = 1) and the fish (k = 2),
-with G^v the free Green's function and U_int the interaction Hessian.  The on-shell counterterm
-of each is its complete loop integral at zero momentum, pole and finite part:
+**The on-shell scheme.**  Two terms of ln D = sum_k (-1)^(k+1)/k Tr[(G^v U_int)^k] diverge, the
+tadpole (k = 1) and the fish (k = 2), with G^v the free Green's function and U_int the
+interaction Hessian.  The on-shell counterterm of each is its complete loop integral at zero
+momentum, pole and finite part:
 
 ```text
 tadpole   the loop Int d^4p/(2 pi)^4 1/(p^2 + m_i^2): no momentum flows through it, so
@@ -28,21 +26,9 @@ fish      the loop Pi_ij(q^2) of two free Green's functions at the momentum q: t
 With these counterterms the effective potential of a constant field keeps the slope and the
 curvature of the tree potential at the false vacuum: at one loop the false vacuum stays at its
 tree position, and the m_i^2 stay the curvatures of the effective potential there (its curvature
-masses; the conditions are imposed at zero momentum, not at the pole of the propagator).
-lnD_ren_on_shell holds no renormalization scale.  From lnD_ren of the MSbar pipeline it differs
-by the finite parts of the two loops at zero momentum, which the MSbar counterterms leave in the
-determinant:
-
-```text
-lnD_ren - lnD_ren_on_shell = sum_i tau_fin_fv(m_i^2) Int d^4x [U_int]_ii
-                             + (1/2) sum_ij C_ij Int d^4x [U_int]_ij [U_int]_ji,
-tau_fin_fv(m_i^2) = m_i^2/(16 pi^2) [ln(m_i^2/mu^2) - 1],
-C_ij              = 1/(16 pi^2) Int_0^1 dxi ln(((1 - xi) m_i^2 + xi m_j^2)/mu^2).
-```
-
-The couplings of `--couplings` are on-shell couplings here and MSbar couplings at mu there: the
-same numbers describe two different theories, so the two results are not two values of one
-decay rate.
+masses; the conditions are imposed at zero momentum, not at the pole of the propagator).  The
+numbers given with `--couplings` are the parameters of this scheme, and lnD_ren_on_shell holds no
+renormalization scale.
 
 The Green's function is renormalized with the same counterterms, at the masses
 kappa_i^2 = m_i^2 + s2 of its spectral parameter s2.  Its two divergent terms are the zeroth and
@@ -153,9 +139,7 @@ file of every code.
 **Check values of the example** (`--pair M1_TV`): S_E = 282.8624, omega2_00 = -0.302894,
 lnD_ren_on_shell = -90.8030 (its fish addback -A2_on_shell/2 = +11.7302), ln gamma = -229.8467,
 with the cutoffs n_max = 80, s2_max = 340.646 and the fit window from fit_n_start = 23 found by
-the watchers.  The MSbar pipeline gives lnD_ren = +26.3342 at mu = 4.3624 for the same couplings,
-with the same four terms (T1) to (T4): the difference 117.1372 is its tadpole addback
-A1_fin = 426.1162 plus the part -308.9790 of its fish addback at zero momentum.
+the watchers.
 
 **Reading the result** in Python:
 
@@ -324,9 +308,9 @@ Where the order of the run differs from the order of the objects, and why:
 In the order of the tree: what each code computes and the file it writes into the data folder.
 
 **`run_vgeneral_phi_v2_on_shell_production.sh`**, the driver: step 1 and step 2 of part 1;
-step 2 runs the stages 0, 0a, 0b, 1, 2a, 2b, 3, 4, 6, 7 (the stage numbers are those of the MSbar
-pipeline, whose stage 5, the tadpole addback, does not exist in the on-shell scheme) and reuses
-what an earlier run of the same tag has computed (Resume, part 4) -> `run.log`.
+step 2 runs the stages 0, 0a, 0b, 1, 2a, 2b, 3, 4, 6, 7 (stage 5 would be the addback of the
+tadpole, which its on-shell counterterm cancels completely: it does not exist) and reuses what
+an earlier run of the same tag has computed (Resume, part 4) -> `run.log`.
 
 ### The potential, the bounce, the background
 

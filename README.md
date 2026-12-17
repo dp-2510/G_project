@@ -11,6 +11,13 @@ of `add_on_greensfct/`, run by hand, compute the Green's function.  S_E and lnD_
 decay rate per unit volume gamma = (S_E/(2 pi))^2 exp(-S_E - lnD_ren/2), which the run prints
 at its end together with ln gamma.
 
+**The on-shell scheme.**  The folder `on_shell_pipeline/` of this repository holds the same
+pipeline in the on-shell scheme: the same workflow from the potential down to the determinant
+and the Green's function, stage by stage, with the on-shell counterterms in place of the MSbar
+ones.  Its results, lnD_ren_on_shell and G_ren_on_shell, hold no renormalization scale.  It runs
+on its own and has its own README (`on_shell_pipeline/README.md`); every code outside that
+folder belongs to the pipeline of this README.
+
 ## 1. Install and run
 
 ### Install

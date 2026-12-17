@@ -12,10 +12,10 @@
 # gamma = (S_E/(2 pi))^2 exp(-S_E - lnD_ren_on_shell/2); stage 7 prints gamma
 # and ln gamma.
 #
-# This is the on-shell copy of the MSbar pipeline
-# (run_vgeneral_phi_v2_production.sh): stages 0 to 4 are the same codes, the
-# tadpole addback (stage 5 there) does not exist, and stages 6 and 7 are the
-# on-shell codes.  The stage numbers of the MSbar pipeline are kept.
+# The stages are numbered 0 to 7.  Stage 5 would be the addback of the
+# tadpole; its on-shell counterterm cancels the tadpole completely, so this
+# stage has nothing to compute and does not exist: the run goes from stage 4
+# to stage 6.
 #
 # TWO STEPS.  Step 1, without --pair: stage 0 finds the vacua of the
 # potential, prints them (label, height in the inverted potential -V,

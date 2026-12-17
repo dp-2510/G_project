@@ -139,11 +139,10 @@ def load_background(bounce_npz):
 # precision).  If the critical point lies at delta (primed frame), the bounce
 # rests at delta outside the wall and [U_int]_ii = sum_k gbar_iik delta_k
 # (gbar_ijk = d^3V'/dphi'_i dphi'_j dphi'_k at the origin) stays nonzero out
-# to r_max.  The limit is that of the MSbar pipeline, whose tadpole addback
-# reacts to this at first order in delta with the volume factor r_max^4; in
-# lnD_ren_on_shell the part that grows with the volume starts at third order
-# in delta, because the on-shell counterterms remove the first two orders of
-# a constant U_int.
+# to r_max.  The on-shell counterterms remove the first two orders of a
+# constant U_int, so the part of lnD_ren_on_shell that grows with the volume
+# r_max^4 starts at third order in delta; the limit keeps it far below the
+# accuracy of the result.
 # The vacua of find_all_minima end with a Newton step and lie far below the
 # limit (unless V is written with its origin far from its vacua: then its
 # coefficients cancel, and the origin should be moved towards the vacua).
