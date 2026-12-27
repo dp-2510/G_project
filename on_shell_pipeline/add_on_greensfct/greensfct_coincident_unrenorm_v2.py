@@ -1,80 +1,53 @@
-#!/usr/bin/env python3
-"""greensfct_coincident_unrenorm_v2.py -- unrenormalized coincident Green's function.
-
-[G(x, x, s2)]_ij at one s2, add-on (run by hand), with the sum over the partial
-waves cut at n_max (every wave from coincident_wave of the toolbox):
-
+"""greensfct_coincident_unrenorm_v2.py -- the unrenormalized coincident Green's function in position
+space at one s2,
     [G(x, x, s2)]_ij   = 1/(2 pi^2) sum_{n=0}^{n_max} (n+1)^2 [G_n(r, r, s2)]_ij,
-    [G_n(r, r, s2)]_ij = K_nu(kappa_i r) I_nu(kappa_j r)/r^2 [G_matrix(r)]_ij,
-    [G_matrix]_ij     = sum_ab [delta_ia + h^+_{ia}] [C^-1]_ba [delta_jb + h^-_{jb}],
-    kappa_i = sqrt(m_i^2 + s2),  nu = n + 1.
+    [G_n(r, r, s2)]_ij = B^+_i(r) B^-_j(r) [G_matrix(r)]_ij,
+with the free modefunctions B^pm_i of greensfct_toolbox_v2.
+The sum diverges with n_max; the same sum up to n_half = n_max/2 shows it.  The divergence comes
+from the first two terms of the Dyson series of G_n, the two subtractionwaves.  Without them the sum
+    [G_dyson_geq2(r, s2)]_ij = 1/(2 pi^2) sum_{n=0}^{n_max} (n+1)^2 [G^(k>=2)_n(r, r, s2)]_ij
+converges, and the renormalized Green's function is built from it.  Its part above n_max, which is
+left out, falls like 1/n_max^2: a second run with a larger --n-max shows its size.
 
-The sum diverges with n_max, the angular momentum cutoff that regularizes it: at
-large n the weighted wave is
-    (n+1)/(4 pi^2 r^2) delta_ij - (kappa_i^2 delta_ij + [U_int(r)]_ij)/(8 pi^2 (n+1))
-        + O((n+1)^-3),
-the terms with delta_ij from the free wave (zeroth Dyson term), the term with
-[U_int]_ij from the tadpole wave (first Dyson term).  G_unren_matrix_half, the same sum up
-to n_half = n_max/2, shows the divergence beside G_unren_matrix;
-greensfct_coincident_renorm_on_shell_v2.py removes it.
-
-    python3 greensfct_coincident_unrenorm_v2.py --s2 <s2> [--n-max <n_max>]
-
-READS   bounce_data_<tag>.npz (R, U_int, m_i^2); n_max from band_cutoffs_<tag>.npz
-        unless --n-max is given.
-WRITES  greensfct_coincident_unrenorm_v2_<tag>_s2<v>.npz: r_grid (nr,), G_unren_matrix and
-        G_unren_matrix_half (nr, N, N), n_max, n_half, s2.
+READS   bounce_data_<tag>.npz, G_partial_traces_<tag>.npz (n_max, if --n-max is not given)
+WRITES  greensfct_coincident_unrenorm_s2_<s2>_<tag>.npz: r_grid; G_unren_matrix,
+        G_unren_matrix_half (up to n_half) and G_dyson_geq2_matrix, each [radius, i, j]; n_max,
+        n_half
 """
-import argparse
-
 import numpy as np
 
-from greensfct_toolbox_v2 import (add_greensfct_cli, background_and_engine, radial_grid,
-                                  resolve_bounce, save_greensfct_npz,
-                                  check_cli, solve_waves, coincident_wave,
-                                  read_n_max)
-# the toolbox import above is what puts computation/ on sys.path
-from pipeline_helpers_vgeneral_phi_v2 import s2_filetag
+from greensfct_toolbox_v2 import (angular_momentum_cutoff, background_and_engine, check_s2,
+                                  greensfct_parser, log_free_modefunctions, solve_waves)
+from pipeline_helpers_vgeneral_phi_v2 import parse_options, save_result
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    add_greensfct_cli(ap)
-    ap.add_argument('--n-max', type=int, default=None,
-                    help='wave cutoff n_max of the sum (default: the n_max '
-                         'of the run, from band_cutoffs_<tag>.npz)')
-    args = ap.parse_args()
+    args = parse_options(greensfct_parser("the unrenormalized coincident Green's function",
+                                          n_max=True, n_r=True))
+    background, engine = background_and_engine(args.data_dir, args.tag)
+    n_max = angular_momentum_cutoff(args)
+    check_s2(args.s2, background, solved_waves=range(n_max + 1))
+    r_grid = np.linspace(engine.r_start, engine.r_max, args.n_r)
 
-    bounce_npz = resolve_bounce(args)
-    background, engine = background_and_engine(bounce_npz)
-    check_cli(args, background)
-    n_max = (args.n_max if args.n_max is not None
-             else read_n_max(args.data_dir, args.tag, bounce_npz))
-    r_grid = radial_grid(engine, args.n_r)
-    nr, N = len(r_grid), engine.N
-
-    print(f'[GF-ADDON] unrenormalized coincident G(x, x, s2):  s2={args.s2:g}  '
-          f'n_max={n_max}  N={N}')
-    print('[NOTE] the sum diverges with n_max; G_unren_matrix_half, the sum up to '
-          'n_half = n_max/2, shows it.')
-
-    # the sum over the partial waves n = 0..n_max, all solved together (solve_waves: entry n
-    # is the wave n); G_unren_matrix_half: the sum up to n_half
-    G_unren_matrix = np.zeros((nr, N, N))
     n_half = n_max // 2
-    for n, branch_objects in enumerate(solve_waves(engine, range(n_max + 1), args.s2, r_grid)):
-        deg_weight = (n + 1)**2 / (2.0 * np.pi**2)
-        G_n_matrix_coinc, _ = coincident_wave(engine, branch_objects, r_grid)
-        G_unren_matrix += deg_weight * G_n_matrix_coinc
+    G_unren_matrix = np.zeros((args.n_r, engine.N, engine.N))
+    G_dyson_geq2_matrix = np.zeros((args.n_r, engine.N, engine.N))
+    for n, wave in enumerate(solve_waves(engine, range(n_max + 1), args.s2, r_grid)):
+        log_B_minus, log_B_plus = log_free_modefunctions(wave['nu'], wave['kappa_i'], r_grid)
+        G_matrix_geq2 = wave['G_matrix_born_order_2'] + wave['G_matrix_geq3']
+        for i in range(engine.N):
+            for j in range(engine.N):
+                # (n+1)^2/(2 pi^2) B^+_i(r) B^-_j(r)
+                weight = (n + 1)**2 / (2.0 * np.pi**2) * np.exp(log_B_plus[i] + log_B_minus[j])
+                G_unren_matrix[:, i, j] += weight * wave['G_matrix'][:, i, j]
+                G_dyson_geq2_matrix[:, i, j] += weight * G_matrix_geq2[:, i, j]
         if n == n_half:
             G_unren_matrix_half = G_unren_matrix.copy()
 
-    out = (f'greensfct_coincident_unrenorm_v2_{args.tag}'
-           f'_s2{s2_filetag(args.s2)}.npz')
-    save_greensfct_npz(f'{args.data_dir}/{out}', bounce_npz, background,
+    save_result(args.data_dir, f'greensfct_coincident_unrenorm_s2_{args.s2:g}', args.tag,
                 r_grid=r_grid, G_unren_matrix=G_unren_matrix,
-                G_unren_matrix_half=G_unren_matrix_half,
-                n_max=n_max, n_half=n_half, s2=args.s2)
+                G_unren_matrix_half=G_unren_matrix_half, G_dyson_geq2_matrix=G_dyson_geq2_matrix,
+                n_max=n_max, n_half=n_half)
 
 
 if __name__ == '__main__':

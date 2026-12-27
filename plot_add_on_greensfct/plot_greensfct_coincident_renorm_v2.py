@@ -1,99 +1,53 @@
-#!/usr/bin/env python3
-"""plot_greensfct_coincident_renorm_v2.py -- the renormalized G(x, x, s2).
+"""plot_greensfct_coincident_renorm_v2.py -- the entries of the renormalized coincident Green's
+function in position space at one s2 against r (black), with its three terms,
+    [G_ren(x, x, s2)]_ij = 1/(2 pi^2) sum_{n=0}^{n_max} (n+1)^2 [G^(k>=2)_n(r, r, s2)]_ij   (blue)
+                           + [G^(0)_ren(s2, mu)]_ij      (green)
+                           + [G^(1)_ren(r, s2, mu)]_ij   (orange):
+the sum over the partial waves without the two subtractionwaves, and the MSbar values of the first
+two Dyson terms.
 
-Every entry of the renormalized coincident Green's function in position space
-against r, with its three terms drawn separately:
-
-    [G_{dim-reg,MSbar}(x, x, s2)]_ij
-        = 1/(2 pi^2) sum_{n=0}^{n_max} (n+1)^2 [G^(k>=2)_n(r, r, s2)]_ij
-          + [G^(0)_{dim-reg,MSbar}(s2, mu^2)]_ij
-          + [G^(1)_{dim-reg,MSbar}(r, s2, mu^2)]_ij,
-
-the stored G_ren_matrix (black) = G_dyson_geq2_matrix (blue) + G0_fv_ren_addback_matrix (green) +
-G1_ren_addback_matrix (orange): the partial wave sum without the two subtractionwaves
-(the Dyson orders k >= 2 in U_int) and the two finite addback terms, the MSbar values
-of the zeroth and the first Dyson term at the renormalization scale mu.
-
-    python3 plot_greensfct_coincident_renorm_v2.py --s2 0.5
-
-READS   greensfct_coincident_renorm_v2_<tag>_s2<v>.npz, written by
-        add_on_greensfct/greensfct_coincident_renorm_v2.py: r_grid, G_ren_matrix,
-        G0_fv_ren_addback_matrix, G1_ren_addback_matrix, G_dyson_geq2_matrix, n_max, s2, mu
-WRITES  plot_greensfct_coincident_renorm_v2_<bounce>_s2<v>.png into the run's folder
-        pictures/pictures_<potential>_<bounce>/add_on_greensfct/ (or --out-dir)
+READS   bounce_data_<tag>.npz, greensfct_coincident_renorm_s2_<s2>_<tag>.npz
+WRITES  plot_greensfct_coincident_renorm_v2_<bounce>_s2_<s2>.png
 """
-import argparse
-import numpy as np
+from plot_toolbox_v2 import save, trim_edge
 import matplotlib.pyplot as plt
-from plot_toolbox_v2 import (add_plot_cli, load_npz,
-                             savefig, s2_filetag, trim_edge, resolve_tag,
-                             bounce_label)
+from greensfct_toolbox_v2 import greensfct_parser
+from pipeline_helpers_vgeneral_phi_v2 import load_background, load_result, parse_options
+
+# the subscript of a renormalized quantity: dim-reg with MSbar below it
+SCHEME = r'\underset{\overline{MS}}{\text{dim-reg}}'
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    add_plot_cli(ap)
-    args = ap.parse_args()
-    resolve_tag(args)
-    coincident_renorm_npz = load_npz(args.data_dir,
-                                     f'greensfct_coincident_renorm_v2_{args.tag}'
-                                     f'_s2{s2_filetag(args.s2)}.npz')
-    r_grid = coincident_renorm_npz['r_grid']
-    G_ren_matrix = coincident_renorm_npz['G_ren_matrix']
-    G0_fv_ren_addback_matrix = coincident_renorm_npz['G0_fv_ren_addback_matrix']
-    G1_ren_addback_matrix = coincident_renorm_npz['G1_ren_addback_matrix']
-    G_dyson_geq2_matrix = coincident_renorm_npz['G_dyson_geq2_matrix']
-    # drop the first ~4% of the grid, as in every figure here (the same r
-    # axis); G_ren and its three terms stay finite as r -> 0
-    k = trim_edge(r_grid)
-    r_grid, G_ren_matrix, G1_ren_addback_matrix, G_dyson_geq2_matrix = (
-        r_grid[k:], G_ren_matrix[k:], G1_ren_addback_matrix[k:], G_dyson_geq2_matrix[k:])
-    N = G_ren_matrix.shape[-1]
+    args = parse_options(greensfct_parser("the renormalized coincident Green's function"))
+    background = load_background(args.data_dir, args.tag)
+    renorm = load_result(args.data_dir, f'greensfct_coincident_renorm_s2_{args.s2:g}', args.tag)
+    k = trim_edge(renorm['r_grid'])
+    r, N = renorm['r_grid'][k:], len(background['m2'])
 
-    # the scheme subscript of the formula, dim-reg over MSbar (mathtext has
-    # no \substack; \underset keeps dim-reg at the height of a subscript)
-    scheme = r'\underset{\overline{MS}}{\text{dim-reg}}'
-    n_max = int(coincident_renorm_npz['n_max'])
-
-    # the rows a bit further apart than the default: the two-line scheme
-    # subscript of the panel titles would touch the r label above them;
-    # a picture <= 8 in wide at N = 2
-    fig, axes = plt.subplots(N, N, figsize=(3.7 * N, 2.9 * N), sharex=True,
+    fig, axes = plt.subplots(N, N, figsize=(3.7 * N, 2.9 * N), sharex=True, squeeze=False,
                              gridspec_kw={'hspace': 0.38})
-    axes = np.atleast_2d(axes)
     for i in range(N):
         for j in range(N):
             ax = axes[i, j]
-            ax.plot(r_grid, G_ren_matrix[:, i, j], color='k',
-                    label=rf'$[G_{{{scheme}}}(x,x)]_{{ij}}$')
-            ax.plot(r_grid, G_dyson_geq2_matrix[:, i, j],
-                    color='tab:blue',
-                    label=rf'$\frac{{1}}{{2\pi^2}}\sum_{{n=0}}^{{{n_max}}}'
-                          rf'(n+1)^2\,[G^{{(k\geq 2)}}_n(r,r)]_{{ij}}$')
-            ax.axhline(G0_fv_ren_addback_matrix[i, j], color='tab:green',
-                       label=rf'$[G^{{(0)}}_{{{scheme}}}]_{{ij}}$')
-            ax.plot(r_grid, G1_ren_addback_matrix[:, i, j],
-                    color='tab:orange',
-                    label=rf'$[G^{{(1)}}_{{{scheme}}}(r)]_{{ij}}$')
-            # the field components counted from 1 (phi'_1 is index 0); the
-            # title aligned at its bottom, so the MSbar under dim-reg stays
-            # above the frame
-            ax.set_title(rf'$[G_{{{scheme}}}(x,x)]_{{{i + 1}{j + 1}}}$',
-                         va='bottom')
-            ax.set_xlabel(r'$r$'); ax.grid(True)
+            ax.plot(r, renorm['G_ren_matrix'][k:, i, j], color='k',
+                    label=rf'$[G_{{{SCHEME}}}(x,x)]_{{ij}}$')
+            ax.axhline(renorm['G0_fv_ren_addback_matrix'][i, j], color='tab:green',
+                       label=rf'$[G^{{(0)}}_{{{SCHEME}}}]_{{ij}}$')
+            ax.plot(r, renorm['G_dyson_geq2_matrix'][k:, i, j], color='tab:blue',
+                    label=rf"$\frac{{1}}{{2\pi^2}}\sum_{{n=0}}^{{{renorm['n_max']}}}"
+                          r'(n+1)^2\,[G^{(k\geq 2)}_n(r,r)]_{ij}$')
+            ax.plot(r, renorm['G1_ren_addback_matrix'][k:, i, j], color='tab:orange',
+                    label=rf'$[G^{{(1)}}_{{{SCHEME}}}(r)]_{{ij}}$')
+            ax.set_title(rf'$[G_{{{SCHEME}}}(x,x)]_{{{i + 1}{j + 1}}}$', va='bottom')
+            ax.set_xlabel(r'$r$')
+            ax.grid(True)
+    # the title above the panels and one legend for all of them below
     fig.suptitle(r"Renormalized coincident $x$-space Green's function at "
-                 rf'$s^2={float(coincident_renorm_npz["s2"]):g}$, '
-                 rf'$\mu^2={float(coincident_renorm_npz["mu"]) ** 2:.6g}$', y=1.0372)
-    # one legend for all panels, right below the panel grid (every panel draws
-    # the same four curves), read row by row in the order of the docstring
-    # formula: the legend fills column by column, so the handles are
-    # interleaved
-    hh, ll = axes[0, 0].get_legend_handles_labels()
-    order = (0, 2, 1, 3)
-    fig.legend([hh[o] for o in order], [ll[o] for o in order],
-               loc='upper center', bbox_to_anchor=(0.5, 0.02), ncol=2)
-    savefig(fig, args, f'plot_greensfct_coincident_renorm_v2_{bounce_label(args)}'
-                 f'_s2{s2_filetag(args.s2)}.png')
+                 rf"$s^2={args.s2:g}$, $\mu^2={renorm['mu']**2:.6g}$", y=0.88 + 0.3144 / N)
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='upper center',
+               bbox_to_anchor=(0.5, 0.11 - 0.18 / N), ncol=2)
+    save(fig, background, 'plot_greensfct_coincident_renorm_v2', f's2_{args.s2:g}')
 
 
 if __name__ == '__main__':
