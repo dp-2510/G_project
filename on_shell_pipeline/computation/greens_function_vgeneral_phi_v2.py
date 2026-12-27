@@ -104,7 +104,7 @@ class GreensFunction:
         if not solution.success or not np.isfinite(solution.y).all():
             raise SystemExit(
                 f'[ABORT H-ODE-SOLVE] LSODA failed on the h-ODE of the partial waves '
-                f'n = {n[0]}..{n[-1]} at s2 = {s2:g}, branch {branch}.  A known cause: field '
+                f'n = {n[0]}..{n[-1]} at s2 = {s2:g}, branch {branch}.  A possible cause: field '
                 f'components of very different masses on a large bubble.')
         state = np.moveaxis(solution.y.reshape(shape + (len(r_out),)), -1, 3)
         return state if branch == '-' else state[:, :, :, ::-1]                # r increasing again

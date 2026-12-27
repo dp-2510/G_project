@@ -5,8 +5,8 @@ product I_nu K_nu.
 
 scipy computes the scaled values ive = exp(-z) I_nu(z) and kve = exp(+z) K_nu(z).  At the
 innermost radii of the high partial waves they leave the range of the computer's numbers: ive
-falls to 0, kve rises to inf.  There the uniform expansion for large order (DLMF 10.41) takes
-over, with t = sqrt(nu^2 + z^2) and eta = t + nu ln(z/(nu + t)):
+falls to 0, kve rises to inf.  There the uniform expansion for large order nu takes over, with
+t = sqrt(nu^2 + z^2) and eta = t + nu ln(z/(nu + t)):
     I_nu ~ e^eta/sqrt(2 pi t),       d ln I_nu/dz ~  t/z - z/(2 t^2),
     K_nu ~ e^-eta sqrt(pi/(2 t)),    d ln K_nu/dz ~ -t/z - z/(2 t^2),    I_nu K_nu ~ 1/(2 t).
 """

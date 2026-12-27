@@ -42,7 +42,7 @@ mkdir -p "$DATA_DIR"
 PY=${PY:-python3}
 POTENTIAL=(--fields "$FIELDS" --couplings "$COUPLINGS")
 
-# one processor core per python process, and no __pycache__ folders (compiled copies of the codes)
+# technical settings of python
 export OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
 
 # ---- step 1: the vacua

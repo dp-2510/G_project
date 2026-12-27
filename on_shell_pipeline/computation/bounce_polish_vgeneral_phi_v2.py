@@ -12,8 +12,8 @@ from scipy.special import kve                       # kve(nu, z) = e^z K_nu(z)
 
 POLISH_TOL = 1e-10                     # solve_bvp's relative tolerance
 POLISH_MAX_NODES = 200000              # the largest number of radii solve_bvp may use
-# r_max = r_deep, the radial grid endpoint of the polished bounce, lies this many decay lengths
-# 1/m_i of the lightest field beyond the bubble wall
+# r_max, the radial grid endpoint of the polished bounce, lies this many decay lengths 1/m_i of the
+# lightest field beyond the bubble wall
 DECAY_LENGTHS_PAST_WALL = 10.0
 
 
@@ -63,7 +63,8 @@ def polished_bounce(R_ct, phi_ct, pot_prime):
             and np.abs(phi_b[0]).max() > 1e-3 * phi_size > np.abs(phi_b[-1]).max()):
         raise SystemExit(f'[ABORT BOUNCE-SOLVE] solve_bvp found no bounce from the CT-bounce: it '
                          f'failed, or it ended at another solution, such as phi_b = 0.  It says: '
-                         f'{solution.message}  Known causes: a very thin wall, a very light field.')
+                         f'{solution.message}  Possible causes: a very thin wall, a very light '
+                         f'field.')
     S_E = 2.0 * np.pi**2 * simpson(
         R**3 * (0.5 * np.sum(dphi_b**2, axis=1) + pot_prime.V(phi_b)), x=R)
     return R, phi_b, S_E

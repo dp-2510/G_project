@@ -33,8 +33,7 @@ from s2_integral_and_tails_vgeneral_phi_v2 import (A3_coefficient, error_max, hi
 def cutoff_errors(s2, G_partial_trace_n_geq3, background):
     """The errors that the two cutoffs leave in ln D, and the limit of both (error_max):
     error_s2   the change of sum_{n>=2} [I_n(s2_max) + T_n(s2_max)] over the last four steps, in
-               which s2_max grows by the factor 2.25: usually larger than the change that is
-               left up to infinity;
+               which s2_max grows by the factor 2.25;
     error_n    the change of the high-n tail Zcal when the coefficient a of its fit is replaced
                by the analytical coefficient A3."""
     n = np.arange(2, len(G_partial_trace_n_geq3))

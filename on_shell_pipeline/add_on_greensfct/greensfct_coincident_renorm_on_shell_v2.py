@@ -11,8 +11,7 @@ momentum.  The first Dyson term, the tadpole, becomes
                                         Int_0^1 dxi ln[Delta_ij(q^2)/Delta_ij(0)],
     Delta_ij(q^2)       = xi (1 - xi) q^2 + (1 - xi) kappa_i^2 + xi kappa_j^2,
     kappa_i^2 = m_i^2 + s2,
-with Utilde, the Fourier transform of the interaction Hessian, as in the fish addback.  At the first
-radii next to r = 0, which the figure leaves out, the result is not accurate.
+with Utilde, the Fourier transform of the interaction Hessian, as in the fish addback.
 
 READS   bounce_data_<tag>.npz, greensfct_coincident_unrenorm_s2_<s2>_<tag>.npz
 WRITES  greensfct_coincident_renorm_on_shell_s2_<s2>_<tag>.npz: r_grid; G_ren_on_shell_matrix and

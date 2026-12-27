@@ -72,8 +72,8 @@ S_E                     282.862385
 ln gamma               -229.847232    gamma = 10^(-99.8214)
 ```
 
-It takes two to three minutes on a laptop with two cores.  A bounce that does not have exactly one
-negative mode does not describe the decay of a false vacuum; the run then stops after stage 0.
+It takes a few minutes.  A bounce that does not have exactly one negative mode does not describe the
+decay of a false vacuum; the run then stops after stage 0.
 
 **Step 3: the figures**, drawn from the result files into `pictures/`:
 
@@ -123,6 +123,12 @@ stages compute
 ```text
 lnD_ren_on_shell = Sigma_dang + sum_{n=2}^{n_max} [I_n(s2_max) + T_n(s2_max)] + Zcal - A2_on_shell/2
 ```
+
+The number 0.01 in the function `error_max` of **s2_integral_and_tails** is the largest error that
+each of the two cutoffs, n_max and s2_max, may leave in lnD_ren_on_shell.  Changing it from 0.01 to
+0.001 makes lnD_ren_on_shell more accurate: the run then raises the cutoffs further and takes
+longer.  With a very thin bubble wall the limit is 3e-6 of the sum over n, and the change has no
+effect.
 
 ## 4. The codes of the on-shell scheme
 

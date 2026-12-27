@@ -17,7 +17,7 @@ from potential_vgeneral_phi_v2 import monomials
 # the grid of every figure: light gray, thick enough to stay visible in a small picture
 matplotlib.rcParams.update({'grid.color': '0.72', 'grid.linewidth': 1.3,
                             'grid.alpha': 1.0, 'grid.linestyle': '-'})
-# the sizes of the texts and lines of every figure, for \includegraphics[scale=0.69]
+# the sizes of the texts and lines of every figure
 matplotlib.rcParams.update({'font.size': 11, 'axes.labelsize': 13,
                             'xtick.labelsize': 11, 'ytick.labelsize': 11,
                             'legend.fontsize': 12, 'legend.title_fontsize': 12,
@@ -28,7 +28,7 @@ DOTTED_LINE_WIDTH = 2.2                   # thicker: its dots look lighter than 
 
 
 def tex_number(x):
-    """x for a label, with 6 digits: 3.06177 \\times 10^{-12} instead of 3.06177e-12."""
+    """x for a label, with 6 digits: 1.23456 \\times 10^{-12} instead of 1.23456e-12."""
     text = f'{x:.6g}'
     if 'e' not in text:
         return text

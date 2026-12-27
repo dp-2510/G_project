@@ -81,8 +81,8 @@ S_E                     282.862385
 ln gamma               -288.415849    gamma = 10^(-125.2574)
 ```
 
-It takes two to three minutes on a laptop with two cores.  A bounce that does not have exactly one
-negative mode does not describe the decay of a false vacuum; the run then stops after stage 0.
+It takes a few minutes.  A bounce that does not have exactly one negative mode does not describe the
+decay of a false vacuum; the run then stops after stage 0.
 
 **Step 3: the figures**, drawn from the result files into `pictures/`:
 
@@ -123,6 +123,7 @@ add_on_greensfct/, plot_add_on_greensfct/    the Green's function itself, and it
 plot_computation/                            the figures of the vacua, the bounce, the determinant
 requirements.txt, LICENSE                    the python packages; the license
 on_shell_pipeline/                           the pipeline in the on-shell scheme
+fast_pipeline/                               this pipeline with the h-ODE solved in C++
 ```
 
 The code `<name>` of the three stages is the file `computation/<name>_vgeneral_phi_v2.py`.  Four
@@ -172,7 +173,10 @@ lnD_ren = Sigma_dang + sum_{n=2}^{n_max} [I_n(s2_max) + T_n(s2_max)] + Zcal + A1
   modes out of the partial waves n = 0, 1 and adds them back in analytical form (Sigma_dang), adds
   the tails and the addbacks, and prints every term, lnD_ren and the decay rate.
 - **s2_integral_and_tails**: the s2 integral I_n up to s2_max, the high-s2 tail T_n above it and the
-  high-n tail Zcal above n_max.
+  high-n tail Zcal above n_max.  The number 0.01 in its function `error_max` is the largest error
+  that each of the two cutoffs, n_max and s2_max, may leave in lnD_ren.  Changing it from 0.01 to
+  0.001 makes lnD_ren more accurate: the run then raises the cutoffs further and takes longer.
+  With a very thin bubble wall the limit is 3e-6 of the sum over n, and the change has no effect.
 - **addback_tadpole**, **addback_fish**: A1_fin and -A2_fin/2, the MSbar-renormalized terms of Born
   order 1 and 2 in U_int, the only divergent ones, which the table does not contain.
 
@@ -226,10 +230,11 @@ figure codes share.
 - **plot_G_partial_trace_n0_n1**: the partial traces of n = 0 and n = 1 with and without the
   contributions of the dangerous modes.
 - **plot_core_eq_fictitious_vs_s2**: the unrenormalized determinant against the cutoff of the s2
-  integral; it diverges.
+  integral; it diverges when this cutoff and n_max grow.
 - **plot_lnD_ren_parts**: the numerical part, the analytical part and the sum of both of lnD_ren,
   each against the two cutoffs (six figures).
 - **plot_lnD_ren_high_n_fit**: the fit behind the high-n tail.
 
 There is also an on-shell pipeline that works the same way as this MSbar pipeline: it is the folder
-`on_shell_pipeline/` of this repository, with its own README.
+`on_shell_pipeline/` of this repository, with its own README.  The folder `fast_pipeline/` holds
+this MSbar pipeline with the h-ODE solved in C++, which makes a run much faster.

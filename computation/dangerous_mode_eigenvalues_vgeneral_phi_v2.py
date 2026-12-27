@@ -49,7 +49,7 @@ def zero_crossings(engine, n, s2_grid):
             raise SystemExit(
                 f'[ABORT MODE-SEARCH] n = {n}: the eigenvalues of C(n, s2) change sign '
                 f'{len(marked)} times next to s2 = {s2_grid[j]:.3g}.  This is round-off: the '
-                f'solution of the h-ODE has too few digits.  Known causes: a large bubble whose '
+                f'solution of the h-ODE has too few digits.  Possible causes: a large bubble whose '
                 f'masses inside differ from the masses at the false vacuum, or coupled field '
                 f'components of very different masses.')
         for m, k in marked:

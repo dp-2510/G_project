@@ -3,8 +3,10 @@ against the cutoff Lambda^2 of its s2 integral, with the partial waves n = 0..n_
     Jbar''(Lambda^2) - Jbar''(0) + 5 ln(m_f^2 + Lambda^2)
         = Int_0^{Lambda^2} ds2 [Gbar(s2) - Gbar^v(s2) - 1/(omega2_00 + s2)
                                 - 4/(omega2_10 + s2) + 5/(m_f^2 + s2)] + 5 ln(m_f^2),
-with five fictitious modes of the eigenvalue m_f^2 = min_i m_i^2.  The curve does not become
-constant for large Lambda^2: this is the UV divergence, which the renormalization removes.
+with five fictitious modes of the eigenvalue m_f^2 = min_i m_i^2.  Jbar''(s2) is the unrenormalized
+ln D for the squared masses m_i^2 + s2, without the negative mode and the zero modes.  The curve
+diverges when both cutoffs, Lambda^2 and n_max, grow: this is the UV divergence, which the
+renormalization removes.
 
 READS   bounce_data_<tag>.npz, G_partial_traces_<tag>.npz
 WRITES  plot_core_eq_fictitious_vs_s2_vgeneral_phi_v2_<bounce>.png

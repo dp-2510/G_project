@@ -29,8 +29,7 @@ from greens_function_vgeneral_phi_v2 import GreensFunction
 from pipeline_helpers_vgeneral_phi_v2 import save_result, standard_parser
 from potential_vgeneral_phi_v2 import Potential, PrimedPotential, find_vacua, monomials
 
-# the relative tolerance of the profile of the CT-bounce: with the default of CosmoTransitions,
-# 1e-4, a thin bubble wall lies too far from its true place for a first guess
+# the relative tolerance of the profile of the CT-bounce, small enough for a thin bubble wall
 CT_PHITOL = 1e-8
 
 
@@ -64,7 +63,7 @@ def ct_bounce(pot_prime, true_vac):
     except Exception as error:                 # CosmoTransitions stops with errors of many kinds
         raise SystemExit(
             f'[ABORT CT-BOUNCE] CosmoTransitions found no bounce between these two vacua '
-            f'({error}).\nUsual causes: another vacuum lies between them, or the bubble wall is '
+            f'({error}).\nPossible causes: another vacuum lies between them, or the bubble wall is '
             f'very thin.  Another pair of vacua can still have a bounce.')
     return ct.profile1D.R, ct.Phi
 
@@ -87,7 +86,7 @@ def main():
     labels, positions, V_vacua = find_vacua(potential)
     print('The vacua and their heights -V, without the constant term c of V:\n'
           f"vacuum    height -V    position ({', '.join(potential.fields)})")
-    for label, phi, V in zip(labels, positions, V_vacua):    # 0.0 - V prints 0, not -0, for V = 0
+    for label, phi, V in zip(labels, positions, V_vacua):
         print(f"{label:6s} {0.0 - V:12.6f}    ({', '.join(f'{phi_a:.6f}' for phi_a in phi)})")
     if len(labels) < 2:
         raise SystemExit('[ABORT VACUA] V has fewer than two vacua (minima at which every field '

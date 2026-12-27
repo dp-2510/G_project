@@ -10,8 +10,7 @@ Dyson terms, the free coincident Green's function and the tadpole:
                                    Int_0^1 dxi ln(Delta_ij/mu^2),
     Delta_ij = xi (1 - xi) q^2 + (1 - xi) kappa_i^2 + xi kappa_j^2,
     kappa_i^2 = m_i^2 + s2,   mu = sum_i m_i,
-with Utilde, the Fourier transform of the interaction Hessian, as in the fish addback.  At the first
-radii next to r = 0, which the figure leaves out, the result is not accurate.
+with Utilde, the Fourier transform of the interaction Hessian, as in the fish addback.
 
 READS   bounce_data_<tag>.npz, greensfct_coincident_unrenorm_s2_<s2>_<tag>.npz
 WRITES  greensfct_coincident_renorm_s2_<s2>_<tag>.npz: r_grid; G_ren_matrix and its three terms
