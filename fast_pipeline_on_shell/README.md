@@ -28,15 +28,32 @@ radii at once:
 1. The radius from 0 to r_max is cut into a few long intervals.
 2. At the beginning of an interval h_{ia} and dh_{ia}/dr are known.  In the first interval both are
    0: this is the boundary condition.
-3. In the interval 16 radii are chosen.  The unknown numbers are d^2h_{ia}/dr^2 at these 16 radii.
-4. The integral of d^2h_{ia}/dr^2 is dh_{ia}/dr, and the integral of dh_{ia}/dr is h_{ia}.  On a
-   computer an integral is a sum: every value times a known number, as in Simpson's rule.  In this
-   way dh_{ia}/dr and h_{ia} at the 16 radii are written with the unknown numbers of step 3.
-5. This is put into the h-ODE at each of the 16 radii.  Now the h-ODE contains only the unknown
-   numbers of step 3, and there are as many equations as unknown numbers.
-6. numpy solves these equations with one command, `numpy.linalg.solve`.
-7. With the solution the sums of step 4 give dh_{ia}/dr and h_{ia}, also at the end of the interval.
-8. The end of this interval is the beginning of the next one.
+3. In the interval 16 radii r_1, ..., r_16 are chosen.  The unknown numbers are the second
+   derivatives at these radii, d^2h_{ia}/dr^2(r_1), ..., d^2h_{ia}/dr^2(r_16).
+4. dh_{ia}/dr(r_k) is its value at the beginning r_0 of the interval plus the integral of
+   d^2h_{ia}/dr^2 from r_0 to r_k.  The integral is the area under a smooth curve through the 16
+   unknown numbers.  This area is a sum: every unknown number is multiplied by a known number S_kl:
+
+   ```text
+   dh_{ia}/dr(r_k) = dh_{ia}/dr(r_0)
+                     + S_k1 d^2h_{ia}/dr^2(r_1) + S_k2 d^2h_{ia}/dr^2(r_2) + ...
+                     + S_k16 d^2h_{ia}/dr^2(r_16)
+   ```
+
+   The numbers S_k1, ..., S_k16 depend only on the positions of the 16 radii.  The code calculates
+   them once, before it solves the h-ODE.
+5. h_{ia}(r_k) is calculated from dh_{ia}/dr in the same way, with the same numbers S_kl:
+
+   ```text
+   h_{ia}(r_k) = h_{ia}(r_0) + S_k1 dh_{ia}/dr(r_1) + ... + S_k16 dh_{ia}/dr(r_16)
+   ```
+
+6. Both sums are put into the h-ODE at each of the 16 radii.  Now the h-ODE contains only the
+   unknown numbers of step 3, and there are as many equations as unknown numbers.
+7. numpy solves these equations with one command, `numpy.linalg.solve`.
+8. The solution is put into the sums of the steps 4 and 5.  They give dh_{ia}/dr and h_{ia} at the
+   16 radii, and in the same way at the end of the interval.
+9. The end of this interval is the beginning of the next one.
 
 **Why this is faster.**  The equations give the values at all 16 radii directly, without approximate
 values first.  So an interval can be much longer than a step of LSODA.  A few long intervals replace
