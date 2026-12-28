@@ -12,7 +12,8 @@
 #   stage 0   bounce             the bounce and its dangerous mode eigenvalues
 #   stage 1   G_partial_traces   the partial traces of the Green's function
 #   stage 2   lnD_ren            lnD_ren and the decay rate
-# After stage 0 the pictures of the bounce are drawn, too (plot_computation/plot_bounce_gallery).
+# After stage 0 the field equation test shows how accurate the bounce is (bounce_test), and the
+# pictures of the bounce are drawn (plot_computation/plot_bounce_gallery).
 #
 # OPTIONS (values without spaces)
 #   --fields x,y,...          the scalar fields, single lowercase letters except c
@@ -61,6 +62,7 @@ RUN=(--data-dir "$DATA_DIR" --tag "$TAG")
   echo "===== $(date)   run $TAG"
   echo '===== stage 0: the bounce'
   $PY computation/bounce_vgeneral_phi_v2.py "${POTENTIAL[@]}" --pair "$PAIR" "${RUN[@]}"
+  $PY bounce_test/field_equation_test_vgeneral_phi_v2.py "${RUN[@]}" || true          # only a test
   $PY plot_computation/plot_bounce_gallery_vgeneral_phi_v2.py "${RUN[@]}"
   echo "===== stage 1: the partial traces of the Green's function"
   $PY computation/G_partial_traces_vgeneral_phi_v2.py "${RUN[@]}" --jobs "${JOBS:-2}"

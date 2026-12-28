@@ -110,7 +110,6 @@ run_vgeneral_phi_v2_production.sh            the driver: starts the three stages
 +-- bounce                                   -> bounce_data_<tag>.npz
 |     potential                              V, its derivatives, its vacua, the primed frame
 |     bounce_polish                          the polished bounce and its action S_E
-|     field_equation_test                    how accurate the CT-bounce and the polished one are
 |     dangerous_mode_eigenvalues             the negative mode and the zero mode eigenvalue
 |
 |   STAGE 1: the partial traces of the Green's function
@@ -128,6 +127,7 @@ pipeline_helpers                             for all codes: the options, the res
 add_on_greensfct/, plot_add_on_greensfct/    the Green's function itself, and its figures
 plot_computation/                            the figures of the vacua, the bounce, the determinant
 requirements.txt                             the python packages
+bounce_test/                                 the test of the bounce
 ```
 
 The code `<name>` of the three stages is the file `computation/<name>_vgeneral_phi_v2.py`.  Four
@@ -157,9 +157,6 @@ the tadpole, k = 2 the fish.
   Hessian with the squared masses m_i^2.
 - **bounce_polish**: solves the radial equation of motion for the polished bounce, starting from the
   CT-bounce of the package CosmoTransitions, and computes the action S_E.
-- **field_equation_test**: inserts the CT-bounce and the polished bounce into the equation of motion
-  and computes how strongly each violates it, relative to the largest term of the equation at the
-  same radius.  The run always goes on with the polished bounce.
 - **dangerous_mode_eigenvalues**: finds the negative mode eigenvalue omega2_00 (n = 0) and the zero
   mode eigenvalue omega2_10 (n = 1), where the constant Wronskian has det C(n, s2 = -omega2) = 0, in
   three steps: coarse s2 grid, refined s2 grid, root finder.
@@ -246,3 +243,16 @@ figure codes share.
 - **plot_lnD_ren_parts**: the numerical part, the analytical part and the sum of both of lnD_ren,
   each against the two cutoffs (six figures).
 - **plot_lnD_ren_high_n_fit**: the fit behind the high-n tail.
+
+### The test of the bounce
+
+- `bounce_test/`: **field_equation_test** inserts the CT-bounce, found with the default settings of
+  CosmoTransitions, and the polished bounce into the bounce equation of motion, radius by radius and
+  for every field component, and computes how strongly each of them violates it, in percent of the
+  largest term of the equation at the same radius.  Every run starts it after stage 0.
+  **plot_field_equation_test** draws the violation against r.
+
+```bash
+python bounce_test/field_equation_test_vgeneral_phi_v2.py
+python bounce_test/plot_field_equation_test_vgeneral_phi_v2.py
+```

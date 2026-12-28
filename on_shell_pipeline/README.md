@@ -94,7 +94,6 @@ run_vgeneral_phi_v2_on_shell_production.sh   the driver: starts the three stages
 +-- bounce                                   -> bounce_data_<tag>.npz
 |     potential                              V, its derivatives, its vacua, the primed frame
 |     bounce_polish                          the polished bounce and its action S_E
-|     field_equation_test                    how accurate the CT-bounce and the polished one are
 |     dangerous_mode_eigenvalues             the negative mode and the zero mode eigenvalue
 |
 |   STAGE 1: the partial traces of the Green's function
@@ -111,6 +110,7 @@ pipeline_helpers                             for all codes: the options, the res
 add_on_greensfct/, plot_add_on_greensfct/    the Green's function itself, and its figures
 plot_computation/                            the figures of the vacua, the bounce, the determinant
 requirements.txt                             the python packages
+bounce_test/                                 the test of the bounce
 ```
 
 The code `<name>` of the three stages is the file `computation/<name>_vgeneral_phi_v2.py`.  Three

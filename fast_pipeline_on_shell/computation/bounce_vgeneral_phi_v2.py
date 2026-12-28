@@ -6,8 +6,7 @@ them.  With --pair <false>_<true>, for example M1_TV, five steps follow:
     1. the potential in the primed field space frame of the false vacuum of this bounce,
            phi = phi_fv + L phi',   V'(phi') = V(phi) - V(phi_fv);
     2. the CT-bounce of the package CosmoTransitions;
-    3. the polished bounce, its action S_E and its wall radius r_w, and the field equation test,
-       which shows how accurate the two bounces are;
+    3. the polished bounce, its action S_E and its wall radius r_w;
     4. the interaction Hessian  [U_int(r)]_ij = [H'(phi_b(r))]_ij - m_i^2 delta_ij;
     5. the dangerous mode eigenvalues omega2_00 and omega2_10.
 
@@ -24,7 +23,6 @@ from cosmoTransitions import pathDeformation
 
 from bounce_polish_vgeneral_phi_v2 import polished_bounce, wall_radius
 from dangerous_mode_eigenvalues_vgeneral_phi_v2 import dangerous_mode_eigenvalues
-from field_equation_test_vgeneral_phi_v2 import largest_violation
 from greens_function_vgeneral_phi_v2 import GreensFunction
 from pipeline_helpers_vgeneral_phi_v2 import save_result, standard_parser
 from potential_vgeneral_phi_v2 import Potential, PrimedPotential, find_vacua, monomials
@@ -113,9 +111,6 @@ def main():
     r_w = wall_radius(R, phi_b)
     print(f'bounce {args.pair}: S_E = {S_E:.6f}, r_w = {r_w:.4f}, {len(R)} radii up to r_max = '
           f'{R[-1]:.4f}')
-    print(f'field equation test, largest violation: CT-bounce '
-          f'{largest_violation(R_ct, phi_ct, pot_prime):.1e}, polished bounce '
-          f'{largest_violation(R, phi_b, pot_prime):.1e}')
     H_b_matrix = pot_prime.H_matrix(phi_b)
     U_int_matrix = H_b_matrix - np.diag(pot_prime.m2)
 
