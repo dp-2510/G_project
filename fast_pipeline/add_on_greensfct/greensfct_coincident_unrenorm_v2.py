@@ -34,7 +34,7 @@ def main():
     G_dyson_geq2_matrix = np.zeros((args.n_r, engine.N, engine.N))
     for n, wave in enumerate(solve_waves(engine, range(n_max + 1), args.s2, r_grid)):
         log_B_minus, log_B_plus = log_free_modefunctions(wave['nu'], wave['kappa_i'], r_grid)
-        G_matrix_geq2 = wave['G_matrix_born_order_2'] + wave['G_matrix_geq3']
+        G_matrix_geq2 = wave['G_matrix_dyson_order_2'] + wave['G_matrix_geq3']
         for i in range(engine.N):
             for j in range(engine.N):
                 # (n+1)^2/(2 pi^2) B^+_i(r) B^-_j(r)

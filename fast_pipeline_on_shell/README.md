@@ -14,14 +14,13 @@ For N scalar fields with a polynomial potential V of degree <= 4 the pipeline co
 - the decay rate per unit volume, gamma = (S_E/(2 pi))^2 exp(-S_E - lnD_ren_on_shell/2),
 - and, with separate codes, the Green's function on the bounce, unrenormalized and renormalized.
 
-**The on-shell scheme.**  ln D has two divergent terms, the tadpole (Born order 1 in the interaction
-Hessian U_int) and the fish (Born order 2).  The counterterm of each is its own loop at zero
-momentum.  The loop of the tadpole does not depend on the external momentum, so its counterterm
-cancels it completely.  Of the loop Pi_ij(q^2) of the fish the difference Pi_ij(q^2) - Pi_ij(0) is
-left.  With these counterterms the position of the false vacuum and the squared masses m_i^2 (the
-curvatures of V there) keep their tree values at one loop.  The third and the fourth derivatives of
-V there do not: the loops add to them.  The numbers given with `--couplings` are the parameters of
-this scheme.
+**The on-shell scheme.**  ln D has two divergent terms, the tadpole and the fish.  The counterterm
+of each is minus its own loop at zero momentum.  The loop of the tadpole does not depend on the
+external momentum, so its counterterm cancels it completely.  Of the loop Pi_ij(q^2) of the fish the
+difference Pi_ij(q^2) - Pi_ij(0) is left.  With these counterterms the position of the false vacuum
+and the squared masses m_i^2 (the curvatures of V there) keep their tree values at one loop.  The
+third and the fourth derivatives of V there do not: the loops add to them.  The numbers given with
+`--couplings` are the parameters of this scheme.
 
 ## 1. Installation
 
@@ -68,14 +67,14 @@ of different height, the true vacuum higher in -V:
 The run ends with the terms of lnD_ren_on_shell and the decay rate:
 
 ```text
-Sigma_dang               -1.022984    n = 0, 1:  Delta_0 = 6.049122, Delta_1 = 22.109168
-sum I_n(s2_max)         -98.550326    n = 2..48, s2_max = 269.779
-sum T_n(s2_max)          -0.334148
-Zcal                     -2.624708    a = -13207.1 (A3 = -13227.5)
+Sigma_dang               -1.022984    n = 0, 1:  Delta_0 = 6.049940, Delta_1 = 22.112436
+sum I_n(s2_max)         -98.550863    n = 2..48, s2_max = 270
+sum T_n(s2_max)          -0.333614
+Zcal                     -2.624710    a = -13207.1 (A3 = -13227.5)
 -A2_on_shell/2           11.730194
-lnD_ren_on_shell        -90.801972
+lnD_ren_on_shell        -90.801978
 S_E                     282.862385
-ln gamma               -229.847232    gamma = 10^(-99.8214)
+ln gamma               -229.847229    gamma = 10^(-99.8214)
 ```
 
 It takes less than a minute.  A bounce that does not have exactly one negative mode does not
@@ -137,6 +136,12 @@ longer.  With a very thin bubble wall the limit is 3e-6 of the sum over n, and t
 effect.
 
 ## 4. The codes of the on-shell scheme, and the solver of the h-ODE
+
+Two words name the order k in the interaction Hessian U_int.  **Dyson order** k is the k-th term of
+the Dyson series of the Green's function, (-1)^k (G^v U_int)^k G^v, a matrix in the field
+components, with the free Green's function G^v; its partial traces keep the name.  **Born order** k
+is the k-th term of the Mercator series of ln D, (-1)^(k+1)/k Tr[(U_int G^v)^k], a number; k = 1 is
+the tadpole, k = 2 the fish.
 
 In `plot_computation/` the code `<name>` is the file `<name>_vgeneral_phi_v2.py`, too, in the other
 folders named here the file `<name>_v2.py`.

@@ -68,7 +68,7 @@ def main():
 
     print(f'Sigma_dang        {Sigma_dang:16.6f}    n = 0, 1:  Delta_0 = {Delta_0:.6f}, '
           f'Delta_1 = {Delta_1:.6f}\n'
-          f'sum I_n(s2_max)   {I_n_s2_max.sum():16.6f}    n = 2..{n_max}, s2_max = {s2_max:.6g}\n'
+          f'sum I_n(s2_max)   {I_n_s2_max.sum():16.6f}    n = 2..{n_max}, s2_max = {s2_max:.10g}\n'
           f'sum T_n(s2_max)   {T_n_s2_max.sum():16.6f}\n'
           f'Zcal              {Zcal:16.6f}    a = {fit_a:.6g} (A3 = {A3:.6g})\n'
           f'A1_fin            {A1_fin:16.6f}\n'

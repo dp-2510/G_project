@@ -12,7 +12,7 @@ engine.  Four steps, with nu = n + 1 and kappa_i = sqrt(m_i^2 + s2):
 2. The constant Wronskian C = 1 + h^-(inf) (constant_wronskian_matrix).
 3. The coincident Green's function (partial_wave_matrices),
        [G_n(r, r, s2)]_ij = B^+_i(r) B^-_j(r) [G_matrix(r)]_ij,
-   and the part G_matrix_geq3 of G_matrix, of Born order >= 3 in U_int.
+   and the part G_matrix_geq3 of G_matrix, of Dyson order >= 3 in U_int.
 4. The partial traces (G_partial_traces): the trace over the field components, the radius and the
    (n+1)^2 copies of the partial wave n.
 The indices i, j count the field components, a, b the basisfunctions.  In the code x[:, None] * M
@@ -142,23 +142,23 @@ class GreensFunction:
         """h^-(inf) from the value and the slope of h^- at r_max, for U_int = 0 beyond r_max:
             h^-_{ia}(inf) = h^-_{ia}(r_max)
                             + r_max I_nu(kappa_i r_max) K_nu(kappa_i r_max) dh^-_{ia}/dr (r_max).
-        It holds for each Born order separately."""
+        It holds for each order in U_int separately."""
         w_fv_r_max = self.r_max * IK_prod_fv(n + 1.0, self.kappa(s2) * self.r_max)
         return h_minus_matrix_r_max + w_fv_r_max[:, None] * dh_minus_matrix_r_max
 
     def constant_wronskian_matrix(self, n, s2):
         """C_ab(n, s2) = delta_ab + h^-_{ab}(inf) of one partial wave n."""
         state = self.solve_h_ode('-', [n], s2)[0]
-        h_minus_matrix, dh_minus_matrix = state.sum(axis=0)[:, -1]     # all Born orders, at r_max
+        h_minus_matrix, dh_minus_matrix = state.sum(axis=0)[:, -1]     # all orders, at r_max
         return np.eye(self.N) + self._h_minus_matrix_inf(n, s2, h_minus_matrix, dh_minus_matrix)
 
     # -- step 3: the matrix G_matrix of the coincident Green's function -------
     def partial_wave_matrices(self, n, s2, state_minus, state_plus):
         """G_matrix of one partial wave n at s2 from its two branches state_minus and state_plus,
-        [Born order, value or slope, radius, i, a], as solve_h_ode returns them.  Returns a dict,
-        with matrices of the shape (radii, N, N) except C_inv_matrix, (N, N):
-            G_matrix                                            all Born orders
-            G_matrix_born_order_2, G_matrix_geq3                its parts of Born order 2 and >= 3
+        [order in U_int, value or slope, radius, i, a], as solve_h_ode returns them.  Returns a
+        dict, with matrices of the shape (radii, N, N) except C_inv_matrix, (N, N):
+            G_matrix                                            all Dyson orders
+            G_matrix_dyson_order_2, G_matrix_geq3               its parts of Dyson order 2 and >= 3
             one_plus_h_minus_matrix, one_plus_h_plus_matrix     1 + h^-, 1 + h^+
             C_inv_matrix                                        the inverse of C = 1 + h^-(inf)
             kappa_i, nu"""
@@ -172,25 +172,25 @@ class GreensFunction:
         C_matrix = one + h1_minus_matrix_inf + h2_minus_matrix_inf + h_geq3_minus_matrix_inf
         C_inv_matrix = np.linalg.inv(C_matrix)
         # the redefined - branch 1 + h~^- = (1 + h^-) C^-1, whose constant Wronskian is 1, and its
-        # Born orders, which follow from (1 + h~^-) C = 1 + h^- order by order
+        # orders in U_int, which follow from (1 + h~^-) C = 1 + h^- order by order
         h_tilde_minus_matrix = (one + h_minus_matrix) @ C_inv_matrix - one
         h1_tilde_minus_matrix = h1_minus_matrix - h1_minus_matrix_inf
         h2_tilde_minus_matrix = (h2_minus_matrix - h2_minus_matrix_inf
                                  - h1_tilde_minus_matrix @ h1_minus_matrix_inf)
         h_geq3_tilde_minus_matrix = (h_tilde_minus_matrix - h1_tilde_minus_matrix
                                      - h2_tilde_minus_matrix)
-        # [G_matrix]_ij = sum_b [delta_ib + h^+_{ib}] [delta_jb + h~^-_{jb}], and its parts of Born
+        # [G_matrix]_ij = sum_b [delta_ib + h^+_{ib}] [delta_jb + h~^-_{jb}], and its parts of Dyson
         # order 2 and >= 3
         G_matrix = (one + h_plus_matrix) @ (one + h_tilde_minus_matrix).mT
-        G_matrix_born_order_2 = (h2_plus_matrix + h2_tilde_minus_matrix.mT
-                                 + h1_plus_matrix @ h1_tilde_minus_matrix.mT)
+        G_matrix_dyson_order_2 = (h2_plus_matrix + h2_tilde_minus_matrix.mT
+                                  + h1_plus_matrix @ h1_tilde_minus_matrix.mT)
         G_matrix_geq3 = (h_geq3_plus_matrix + h_geq3_tilde_minus_matrix.mT
                          + h_plus_matrix @ h_tilde_minus_matrix.mT
                          - h1_plus_matrix @ h1_tilde_minus_matrix.mT)
         return dict(one_plus_h_minus_matrix=one + h_minus_matrix,
                     one_plus_h_plus_matrix=one + h_plus_matrix, C_inv_matrix=C_inv_matrix,
                     kappa_i=self.kappa(s2), nu=n + 1.0, G_matrix=G_matrix,
-                    G_matrix_born_order_2=G_matrix_born_order_2, G_matrix_geq3=G_matrix_geq3)
+                    G_matrix_dyson_order_2=G_matrix_dyson_order_2, G_matrix_geq3=G_matrix_geq3)
 
     # -- step 4: the partial traces -------------------------------------------
     def G_partial_traces(self, n, s2):

@@ -4,9 +4,9 @@ position space at one s2, in dimensional regularization and the on-shell scheme,
                                     + [G^(1)_on_shell(r, s2)]_ij.
 The sum over the partial waves without the two subtractionwaves is the result of
 greensfct_coincident_unrenorm_v2.  The subtractionwaves return as the first two Dyson terms, each
-minus its on-shell counterterm, the same loop at zero momentum.  Nothing is left of the zeroth
-Dyson term, the free coincident Green's function, because its loop does not depend on the external
-momentum.  The first Dyson term, the tadpole, becomes
+plus its on-shell counterterm (minus the same loop at zero momentum).  Nothing is left of the
+zeroth Dyson term, the free coincident Green's function, because its loop does not depend on the
+external momentum.  The first Dyson term, the tadpole, becomes
     [G^(1)_on_shell]_ij = 1/(64 pi^4 r) Int_0^inf dq q^2 J_1(q r) [Utilde(q)]_ij
                                         Int_0^1 dxi ln[Delta_ij(q^2)/Delta_ij(0)],
     Delta_ij(q^2)       = xi (1 - xi) q^2 + (1 - xi) kappa_i^2 + xi kappa_j^2,

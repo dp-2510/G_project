@@ -70,15 +70,15 @@ of different height, the true vacuum higher in -V:
 The run ends with the terms of lnD_ren and the decay rate:
 
 ```text
-Sigma_dang               -1.022984    n = 0, 1:  Delta_0 = 6.049122, Delta_1 = 22.109168
-sum I_n(s2_max)         -98.550326    n = 2..48, s2_max = 269.779
-sum T_n(s2_max)          -0.334148
-Zcal                     -2.624708    a = -13207.1 (A3 = -13227.5)
+Sigma_dang               -1.022984    n = 0, 1:  Delta_0 = 6.049940, Delta_1 = 22.112436
+sum I_n(s2_max)         -98.550863    n = 2..48, s2_max = 270
+sum T_n(s2_max)          -0.333614
+Zcal                     -2.624710    a = -13207.1 (A3 = -13227.5)
 A1_fin                  426.116239
 -A2_fin/2              -297.248811
-lnD_ren                  26.335262    at mu = 4.36242
+lnD_ren                  26.335256    at mu = 4.36242
 S_E                     282.862385
-ln gamma               -288.415849    gamma = 10^(-125.2574)
+ln gamma               -288.415846    gamma = 10^(-125.2574)
 ```
 
 It takes a few minutes.  A bounce that does not have exactly one negative mode does not describe the
@@ -139,6 +139,12 @@ lnD_ren = Sigma_dang + sum_{n=2}^{n_max} [I_n(s2_max) + T_n(s2_max)] + Zcal + A1
 
 ## 4. What each code does
 
+Two words name the order k in the interaction Hessian U_int.  **Dyson order** k is the k-th term of
+the Dyson series of the Green's function, (-1)^k (G^v U_int)^k G^v, a matrix in the field
+components, with the free Green's function G^v; its partial traces keep the name.  **Born order** k
+is the k-th term of the Mercator series of ln D, (-1)^(k+1)/k Tr[(U_int G^v)^k], a number; k = 1 is
+the tadpole, k = 2 the fish.
+
 ### Stage 0: the bounce
 
 - **bounce**: finds and lists the vacua; with `--pair` it computes the bounce between two of them,
@@ -163,7 +169,7 @@ lnD_ren = Sigma_dang + sum_{n=2}^{n_max} [I_n(s2_max) + T_n(s2_max)] + Zcal + A1
   lnD_ren is below 0.01 (with a very thin bubble wall: below 3e-6 of the sum over n).
 - **greens_function**: at one s2 it solves the h-ODE of all partial waves n together, from just
   above r = 0 outwards and from r_max inwards; for every n it forms the constant Wronskian C and the
-  coincident Green's function, and takes the trace over fields and radius of its part of Born
+  coincident Green's function, and takes the trace over fields and radius of its part of Dyson
   order >= 3 in U_int.
 - **fv_analytic_toolbox**: the modified Bessel functions I_nu and K_nu of the free modefunctions,
   also where they leave the range of the computer's numbers.
@@ -178,8 +184,9 @@ lnD_ren = Sigma_dang + sum_{n=2}^{n_max} [I_n(s2_max) + T_n(s2_max)] + Zcal + A1
   that each of the two cutoffs, n_max and s2_max, may leave in lnD_ren.  Changing it from 0.01 to
   0.001 makes lnD_ren more accurate: the run then raises the cutoffs further and takes longer.
   With a very thin bubble wall the limit is 3e-6 of the sum over n, and the change has no effect.
-- **addback_tadpole**, **addback_fish**: A1_fin and -A2_fin/2, the MSbar-renormalized terms of Born
-  order 1 and 2 in U_int, the only divergent ones, which the table does not contain.
+- **addback_tadpole**, **addback_fish**: A1_fin and -A2_fin/2, the terms of ln D of Born order 1
+  and 2, renormalized in the MSbar scheme.  Only these two diverge; the table contains the Dyson
+  orders k >= 3.
 
 ### For all stages
 

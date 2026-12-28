@@ -6,7 +6,8 @@ Born order 2 in U_int, renormalized in the on-shell scheme:
     Pi_on_shell_fv_ij(q^2) = -1/(16 pi^2) Int_0^1 dxi ln[Delta_ij(q^2)/Delta_ij(0)],
     Delta_ij(q^2)          = xi (1 - xi) q^2 + (1 - xi) m_i^2 + xi m_j^2.
 Utilde is the Fourier transform of the interaction Hessian, Pi_on_shell_fv the loop of two free
-Green's functions minus its on-shell counterterm, the loop at q = 0, and xi the Feynman parameter.
+Green's functions plus its on-shell counterterm (minus the loop at q = 0), and xi the Feynman
+parameter.
 """
 import numpy as np
 from scipy.integrate import quad_vec, simpson

@@ -43,7 +43,7 @@ def main():
     ax.set_xlabel(r'$\Lambda^2$')
     ax.set_ylabel(r"$\overline{J}''(\Lambda^2) - \overline{J}''(0) + 5\,\ln(m_f^2+\Lambda^2)$")
     ax.set_title(rf"Unrenormalized projected core equation with cutoffs: "
-                 rf"$n_{{max}} = {traces['n_max']}$, $s^2_{{max}} = {traces['s2_max']:g}$")
+                 rf"$n_{{max}} = {traces['n_max']}$, $s^2_{{max}} = {traces['s2_max']:.10g}$")
     legend_outside(ax, 'below')
     save(fig, background, 'plot_core_eq_fictitious_vs_s2')
 

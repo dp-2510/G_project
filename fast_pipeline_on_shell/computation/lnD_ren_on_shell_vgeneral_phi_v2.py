@@ -16,8 +16,9 @@ and the decay rate per unit volume,
     I_n, T_n       n >= 2: the s2 integral up to s2_max and the high-s2 tail above it
     Zcal           the high-n tail, the partial waves above n_max
     -A2_on_shell/2 the fish addback, the term of Born order 2 in U_int.  The term of Born order 1,
-                   the tadpole, is cancelled completely by its on-shell counterterm, the loop at
-                   zero momentum, because this loop does not depend on the external momentum
+                   the tadpole, is cancelled completely by its on-shell counterterm (minus
+                   the loop at zero momentum), because this loop does not depend on the external
+                   momentum
 Units: hbar = c = 1, powers of the mass unit of the couplings.
 
 READS   bounce_data_<tag>.npz, G_partial_traces_<tag>.npz
@@ -68,7 +69,7 @@ def main():
 
     print(f'Sigma_dang        {Sigma_dang:16.6f}    n = 0, 1:  Delta_0 = {Delta_0:.6f}, '
           f'Delta_1 = {Delta_1:.6f}\n'
-          f'sum I_n(s2_max)   {I_n_s2_max.sum():16.6f}    n = 2..{n_max}, s2_max = {s2_max:.6g}\n'
+          f'sum I_n(s2_max)   {I_n_s2_max.sum():16.6f}    n = 2..{n_max}, s2_max = {s2_max:.10g}\n'
           f'sum T_n(s2_max)   {T_n_s2_max.sum():16.6f}\n'
           f'Zcal              {Zcal:16.6f}    a = {fit_a:.6g} (A3 = {A3:.6g})\n'
           f'-A2_on_shell/2    {-A2_on_shell / 2.0:16.6f}\n'

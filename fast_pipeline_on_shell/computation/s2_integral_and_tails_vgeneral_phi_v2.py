@@ -21,7 +21,7 @@ def error_max(sum_over_n):
 
 def s2_integral(s2, G_partial_trace_n):
     """Int ds2 G_partial_trace_n(s2) from 0 to the highest node, G_partial_trace_n[..., node of s2].
-    Between the nodes: Simpson's rule in ln s2, in which the nodes are equally spaced,
+    Between the nodes: Simpson's rule in ln s2, in which the two steps of a parabola are equal,
     Int ds2 G = Int d(ln s2) s2 G.  Below the lowest node s2_0, where G is almost constant: the
     straight line through the two lowest nodes, s2_0 (G_0 - slope s2_0/2)."""
     G = G_partial_trace_n
@@ -63,8 +63,8 @@ def one_over_q_max(n, s2_max, background):
 
 
 def high_s2_tail_k3(n, s2_max, background):
-    """T^(k=3)_n(s2_max) of the partial waves n (an array), the high-s2 tail of the term of Dyson
-    order k = 3 in U_int alone:
+    """T^(k=3)_n(s2_max) of the partial waves n (an array), the high-s2 tail of the Dyson order
+    k = 3 alone, in its form for large q_max:
         T^(k=3)_n = -Int_{s2_max}^inf ds2 Gbar^(k=3)_n(s2)
                   = (n+1)^2/16 Int dr tr[U_int^3] q_max^-5."""
     R, U_int3_trace = background['R'], background['U_int3_trace']
