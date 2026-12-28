@@ -123,8 +123,8 @@ add_on_greensfct/, plot_add_on_greensfct/    the Green's function itself, and it
 plot_computation/                            the figures of the vacua, the bounce, the determinant
 requirements.txt, LICENSE                    the python packages; the license
 on_shell_pipeline/                           the pipeline in the on-shell scheme
-fast_pipeline/                               this pipeline with the h-ODE solved in C++
-fast_pipeline_on_shell/                      the on-shell one with the h-ODE solved in C++
+fast_pipeline/                               this pipeline with a faster solver of the h-ODE
+fast_pipeline_on_shell/                      the on-shell pipeline with the faster solver
 ```
 
 The code `<name>` of the three stages is the file `computation/<name>_vgeneral_phi_v2.py`.  Four
@@ -238,5 +238,5 @@ figure codes share.
 
 There is also an on-shell pipeline that works the same way as this MSbar pipeline: it is the folder
 `on_shell_pipeline/` of this repository, with its own README.  The folders `fast_pipeline/` and
-`fast_pipeline_on_shell/` hold this MSbar pipeline and the on-shell pipeline with the h-ODE solved
-in C++, which makes a run much faster.
+`fast_pipeline_on_shell/` hold this MSbar pipeline and the on-shell pipeline with another solver of
+the h-ODE, which makes a run much faster.

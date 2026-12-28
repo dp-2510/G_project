@@ -12,6 +12,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.interpolate import make_interp_spline
 from scipy.special import eval_chebyu, kv              # the Chebyshev polynomials U_n, and K_nu
 
 # a code that imports this file can import the codes of computation/, too
@@ -75,9 +76,11 @@ def check_s2(s2, background, solved_waves):
 # --------------------------------------------------------------------------- #
 def solve_waves(engine, n_values, s2, r_grid):
     """The partial waves n_values at s2 on r_grid: a list with one dict per partial wave, the
-    matrices of GreensFunction.partial_wave_matrices."""
-    states_minus = engine.solve_h_ode('-', n_values, s2, r_grid)
-    states_plus = engine.solve_h_ode('+', n_values, s2, r_grid)
+    matrices of GreensFunction.partial_wave_matrices.  A spline of degree 7 takes the
+    h-basisfunctions from the radial grid of the engine to r_grid."""
+    states_minus, states_plus = [
+        make_interp_spline(engine.r_grid, engine.solve_h_ode(branch, n_values, s2), k=7, axis=3)(
+            r_grid) for branch in ('-', '+')]
     return [engine.partial_wave_matrices(n, s2, state_minus, state_plus)
             for n, state_minus, state_plus in zip(n_values, states_minus, states_plus)]
 

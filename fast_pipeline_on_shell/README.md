@@ -1,10 +1,10 @@
 # fast_pipeline_on_shell
 
-This is the pipeline of the folder `on_shell_pipeline/` with one difference: the h-ODE, which takes
-most of the computing time, is solved in C++ and not in Python.  A run is much faster, and
-lnD_ren_on_shell stays the same within its numerical error.  To study how lnD_ren_on_shell is
-computed, take the pipeline of `on_shell_pipeline/`: there every equation stands in the Python
-codes.
+This is the pipeline of the folder `on_shell_pipeline/` with one difference: the solver of the
+h-ODE, which takes most of the computing time.  There the solver LSODA goes through the radius in
+small steps.  Here the radius is cut into a few intervals, and on each of them the h-ODE is a system
+of linear equations, which numpy solves at once.  A run is much faster, and lnD_ren_on_shell stays
+the same within its numerical error.
 
 For N scalar fields with a polynomial potential V of degree <= 4 the pipeline computes
 
@@ -35,9 +35,6 @@ echo 'export PYTHONDONTWRITEBYTECODE=1' >> env/bin/activate     # no __pycache__
 source env/bin/activate
 python -m pip install -r requirements.txt
 ```
-
-The first run translates the C++ files with the compiler clang++, which takes a few seconds.  If
-clang++ is missing: `xcode-select --install` installs it on macOS, the package clang on Linux.
 
 All commands below are started in the folder of the pipeline, with the environment active.
 
@@ -111,7 +108,6 @@ run_vgeneral_phi_v2_on_shell_production.sh   the driver: starts the three stages
 +-- G_partial_traces                         -> G_partial_traces_<tag>.npz
 |     greens_function                        h-ODE, constant Wronskian, Green's function, traces
 |       fv_analytic_toolbox                  the Bessel functions of the free modefunctions
-|       compiled_engine                      the solve of the h-ODE in C++
 |
 |   STAGE 2: the renormalized determinant
 +-- lnD_ren_on_shell                         -> lnD_ren_on_shell_<tag>.npz
@@ -140,7 +136,7 @@ each of the two cutoffs, n_max and s2_max, may leave in lnD_ren_on_shell.  Chang
 longer.  With a very thin bubble wall the limit is 3e-6 of the sum over n, and the change has no
 effect.
 
-## 4. The codes of the on-shell scheme, and the C++ code
+## 4. The codes of the on-shell scheme, and the solver of the h-ODE
 
 In `plot_computation/` the code `<name>` is the file `<name>_vgeneral_phi_v2.py`, too, in the other
 folders named here the file `<name>_v2.py`.
@@ -151,14 +147,10 @@ folders named here the file `<name>_v2.py`.
   lnD_ren_on_shell and the decay rate.
 - **addback_fish_on_shell**: the finite rest of the fish, -A2_on_shell/2, a momentum integral over
   the squared Fourier transform of U_int times [Pi_ij(q^2) - Pi_ij(0)].
-- **compiled_engine**: solves the h-ODE with the C++ files of the folder
-  `computation/compiled_engine/`.  `bessel.cpp` computes the Bessel functions, `h_ode.cpp` the
-  right-hand side of the h-ODE, and `lsoda.cpp` is the solver LSODA.  The beginning of
-  `compiled_engine.h` explains how to read the lines of C++.  The authors of LSODA are Linda R.
-  Petzold and Alan C. Hindmarsh (the original in Fortran, a part of ODEPACK), Hon Wah Tam and Heng
-  Li (the version in C), Dilawar Singh (the version in C++, package libsoda) and Nicholas Wogan
-  (package numbalsoda).  `lsoda.cpp` is adapted from the C++ version in numbalsoda; its licenses are
-  in `LICENSE_numbalsoda_LSODA.txt` of the same folder.
+- **greens_function**: at one s2 it solves the h-ODE of all partial waves n together, from r = 0
+  outwards and from r_max inwards.  The accuracy of the solver depends on the number
+  INTERVAL_LENGTH = 2.0, the length of the radial intervals.  To check it, run once with 1.0:
+  lnD_ren_on_shell must stay the same.
 - `add_on_greensfct/`: **greensfct_coincident_renorm_on_shell** computes the coincident Green's
   function G(x, x, s2) of the bounce, renormalized in the on-shell scheme: the Dyson orders >= 2 of
   greensfct_coincident_unrenorm, which has to run first, plus the finite rest of the first Dyson

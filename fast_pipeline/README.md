@@ -1,9 +1,10 @@
 # fast_pipeline
 
-This is the MSbar pipeline of the main folder with one difference: the h-ODE, which takes most of
-the computing time, is solved in C++ and not in Python.  A run is much faster, and lnD_ren stays the
-same within its numerical error.  To study how lnD_ren is computed, take the pipeline of the main
-folder: there every equation stands in the Python codes.
+This is the MSbar pipeline of the main folder with one difference: the solver of the h-ODE, which
+takes most of the computing time.  There the solver LSODA goes through the radius in small steps.
+Here the radius is cut into a few intervals, and on each of them the h-ODE is a system of linear
+equations, which numpy solves at once.  A run is much faster, and lnD_ren stays the same within its
+numerical error.
 
 For N scalar fields with a polynomial potential V of degree <= 4 the pipeline computes
 
@@ -29,9 +30,6 @@ echo 'export PYTHONDONTWRITEBYTECODE=1' >> env/bin/activate     # no __pycache__
 source env/bin/activate
 python -m pip install -r requirements.txt
 ```
-
-The first run translates the C++ files with the compiler clang++, which takes a few seconds.  If
-clang++ is missing: `xcode-select --install` installs it on macOS, the package clang on Linux.
 
 All commands below are started in the folder of the pipeline, with the environment active.
 
@@ -118,7 +116,6 @@ run_vgeneral_phi_v2_production.sh            the driver: starts the three stages
 |   STAGE 1: the partial traces of the Green's function
 +-- G_partial_traces                         -> G_partial_traces_<tag>.npz
 |     greens_function                        h-ODE, constant Wronskian, Green's function, traces
-|       compiled_engine                      the solve of the h-ODE in C++
 |       fv_analytic_toolbox                  the Bessel functions of the free modefunctions
 |
 |   STAGE 2: the renormalized determinant
@@ -167,18 +164,11 @@ lnD_ren = Sigma_dang + sum_{n=2}^{n_max} [I_n(s2_max) + T_n(s2_max)] + Zcal + A1
   n = 0..n_max and all nodes of the s2 grid (and, for three figures, a second one with
   Gbar_n(s2) - Gbar^v_n(s2)), and raises the cutoffs n_max and s2_max until the error of each in
   lnD_ren is below 0.01 (with a very thin bubble wall: below 3e-6 of the sum over n).
-- **greens_function**: at one s2 it solves the h-ODE of all partial waves n together, from just
-  above r = 0 outwards and from r_max inwards; for every n it forms the constant Wronskian C and the
-  coincident Green's function, and takes the trace over fields and radius of its part of Born
-  order >= 3 in U_int.
-- **compiled_engine**: solves the h-ODE with the C++ files of the folder
-  `computation/compiled_engine/`.  `bessel.cpp` computes the Bessel functions, `h_ode.cpp` the
-  right-hand side of the h-ODE, and `lsoda.cpp` is the solver LSODA.  The beginning of
-  `compiled_engine.h` explains how to read the lines of C++.  The authors of LSODA are Linda R.
-  Petzold and Alan C. Hindmarsh (the original in Fortran, a part of ODEPACK), Hon Wah Tam and Heng
-  Li (the version in C), Dilawar Singh (the version in C++, package libsoda) and Nicholas Wogan
-  (package numbalsoda).  `lsoda.cpp` is adapted from the C++ version in numbalsoda; its licenses are
-  in `LICENSE_numbalsoda_LSODA.txt` of the same folder.
+- **greens_function**: at one s2 it solves the h-ODE of all partial waves n together, from r = 0
+  outwards and from r_max inwards; for every n it forms the constant Wronskian C and the coincident
+  Green's function, and takes the trace over fields and radius of its part of Born order >= 3 in
+  U_int.  The accuracy of the solver depends on the number INTERVAL_LENGTH = 2.0, the length of the
+  radial intervals.  To check it, run once with 1.0: lnD_ren must stay the same.
 - **fv_analytic_toolbox**: the modified Bessel functions I_nu and K_nu of the free modefunctions,
   also where they leave the range of the computer's numbers.
 

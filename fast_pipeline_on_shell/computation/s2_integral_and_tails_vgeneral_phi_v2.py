@@ -15,7 +15,7 @@ POLE_SUBTRACTION_MAX = 5e-3            # the limit of the guard POLE-SUBTRACTION
 
 def error_max(sum_over_n):
     """The largest error allowed in ln D: 0.01, or 3e-6 of the sum over the partial waves where this
-    is larger, because the error of LSODA grows with this sum."""
+    is larger, because the numerical errors grow with this sum."""
     return max(0.01, 3e-6 * abs(sum_over_n))
 
 
