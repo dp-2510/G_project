@@ -155,4 +155,6 @@ python plot_add_on_greensfct/plot_greensfct_coincident_renorm_on_shell_v2.py --s
 - `plot_computation/`: **plot_lnD_ren_on_shell_parts** draws lnD_ren_on_shell against the two
   cutoffs, **plot_lnD_ren_on_shell_high_n_fit** the fit behind its high-n tail.
 
-Every other code explains itself in its first lines; `--help` lists the options of a program.
+Every other code explains itself in its first lines; `--help` lists the options of a program.  The
+folder `fast_pipeline_on_shell/` of this repository holds this pipeline with the h-ODE solved in
+C++, which makes a run much faster.
