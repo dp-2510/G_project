@@ -11,23 +11,24 @@ The h-basisfunctions h_{ia}(r) have to be found.  P_i and K_ij contain only the 
 functions, so they are known at every radius r.  The h-ODE has to be solved for every partial wave n
 at many values of s2, and this takes most of the computing time.
 
-**The original pipeline guesses and corrects.**  Its solver LSODA goes from one radius to the next:
+**The original pipeline integrates the h-ODE in many small steps.**  Its solver LSODA goes from one
+radius to the next:
 
-1. At the old radius h_{ia} and dh_{ia}/dr are known.
-2. LSODA guesses both at the new radius.
-3. It puts the guess into the h-ODE.  This gives d^2h_{ia}/dr^2 at the new radius.
-4. From d^2h_{ia}/dr^2 it calculates dh_{ia}/dr and h_{ia} again.  This corrects the guess.
+1. At the radii that LSODA has already reached, h_{ia} and dh_{ia}/dr are known.
+2. From these values it calculates approximate values of both at the next radius.
+3. It puts them into the h-ODE.  This gives d^2h_{ia}/dr^2 at the next radius.
+4. With d^2h_{ia}/dr^2 it calculates both at the next radius again, now more accurately.
 5. It repeats the steps 3 and 4 until the numbers no longer change.
 
-This works only if the new radius is very close to the old one.  So LSODA needs many small steps.
+This is accurate only if the next radius is very close.  So LSODA needs many small steps.
 
-**This pipeline does not guess.  It solves equations:**
+**This pipeline integrates the same h-ODE in a few long intervals.**  It calculates h_{ia} at 16
+radii at once:
 
 1. The radius from 0 to r_max is cut into a few long intervals.
 2. At the beginning of an interval h_{ia} and dh_{ia}/dr are known.  In the first interval both are
    0: this is the boundary condition.
 3. In the interval 16 radii are chosen.  The unknown numbers are d^2h_{ia}/dr^2 at these 16 radii.
-   They stay unknown for now, like x in an equation.
 4. The integral of d^2h_{ia}/dr^2 is dh_{ia}/dr, and the integral of dh_{ia}/dr is h_{ia}.  On a
    computer an integral is a sum: every value times a known number, as in Simpson's rule.  In this
    way dh_{ia}/dr and h_{ia} at the 16 radii are written with the unknown numbers of step 3.
@@ -37,16 +38,10 @@ This works only if the new radius is very close to the old one.  So LSODA needs 
 7. With the solution the sums of step 4 give dh_{ia}/dr and h_{ia}, also at the end of the interval.
 8. The end of this interval is the beginning of the next one.
 
-**A small example of the difference.**  Take the equation x = 1 - 2x.
-
-- Guess and correct: the guess x = 1 gives 1 - 2 = -1.  Then x = -1 gives 3, and x = 3 gives -5.
-  The numbers run away.  With a small factor they come to rest: x = 1 - 0.1x gives 1, 0.9, 0.91,
-  0.909.  In the h-ODE this factor is small only if the step in r is small.
-- Solve: 3x = 1, so x = 1/3.  This works with every factor, so the step in r can be long.
-
-**Why this is faster.**  Guessing works only in small steps, solving also works in long ones.  A few
-long intervals replace many small steps, and numpy calculates all partial waves n of an interval at
-once.  lnD_ren_on_shell stays the same within its numerical error.
+**Why this is faster.**  The equations give the values at all 16 radii directly, without approximate
+values first.  So an interval can be much longer than a step of LSODA.  A few long intervals replace
+many small steps, and numpy calculates all partial waves n of an interval at once.
+lnD_ren_on_shell stays the same within its numerical error.
 
 For N scalar fields with a polynomial potential V of degree <= 4 the pipeline computes
 
