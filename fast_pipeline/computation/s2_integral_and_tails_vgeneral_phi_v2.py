@@ -62,21 +62,31 @@ def one_over_q_max(n, s2_max, background):
     return R / np.sqrt((n[:, None] + 1)**2 + (background['m_min2'] + s2_max) * R**2)
 
 
-def high_s2_tail(n, s2_max, G_partial_trace_n_geq3_s2_max, background):
-    """T_n(s2_max) of the partial waves n (an array).  Above s2_max the partial trace has the
-    analytical form of its term of Born order 3 in U_int, times the constant A_n that makes the
-    two equal at s2_max:
-        T_n = -G_partial_trace_n_geq3(n, s2_max) R_n,
-        R_n = (2/5) Int dr tr[U_int^3] q_max^-5 / Int dr tr[U_int^3] q_max^-7.
-    Where the denominator is almost 0, because tr[U_int^3] changes its sign, A_n is replaced by
-    its large n limit 1:  T_n = (n+1)^2/16 Int dr tr[U_int^3] q_max^-5."""
+def high_s2_tail_k3(n, s2_max, background):
+    """T^(k=3)_n(s2_max) of the partial waves n (an array), the high-s2 tail of the term of Dyson
+    order k = 3 in U_int alone:
+        T^(k=3)_n = -Int_{s2_max}^inf ds2 Gbar^(k=3)_n(s2)
+                  = (n+1)^2/16 Int dr tr[U_int^3] q_max^-5."""
     R, U_int3_trace = background['R'], background['U_int3_trace']
     one_over_q = one_over_q_max(n, s2_max, background)
-    integral_5 = simpson(U_int3_trace * one_over_q**5, x=R)
-    integral_7 = simpson(U_int3_trace * one_over_q**7, x=R)
-    cancelled = np.abs(integral_7) < 0.05 * simpson(np.abs(U_int3_trace) * one_over_q**7, x=R)
-    R_n = 0.4 * integral_5 / integral_7
-    return np.where(cancelled, (n + 1)**2 / 16.0 * integral_5, -G_partial_trace_n_geq3_s2_max * R_n)
+    return (n + 1)**2 / 16.0 * simpson(U_int3_trace * one_over_q**5, x=R)
+
+
+def high_s2_tail(n, s2_max, G_partial_trace_n_geq3_s2_max, background):
+    """T_n(s2_max) of the partial waves n (an array).  Above s2_max the partial trace is replaced
+    by its term of Dyson order k = 3 times the constant A_n that makes the two equal at s2_max:
+        T_n = A_n T^(k=3)_n,
+        A_n = Gbar^(k>=3)_n(s2_max) / Gbar^(k=3)_n(s2_max),
+        Gbar^(k=3)_n(s2_max) = -(5/32) (n+1)^2 Int dr tr[U_int^3] q_max^-7.
+    A_n goes to 1 for s2_max -> inf.  It is set to 1 where Gbar^(k=3)_n(s2_max) is almost 0,
+    because tr[U_int^3] changes its sign along r."""
+    R, U_int3_trace = background['R'], background['U_int3_trace']
+    one_over_q = one_over_q_max(n, s2_max, background)
+    integral = simpson(U_int3_trace * one_over_q**7, x=R)
+    almost_0 = np.abs(integral) < 0.05 * simpson(np.abs(U_int3_trace) * one_over_q**7, x=R)
+    G_partial_trace_n_k3_s2_max = -5.0 / 32.0 * (n + 1)**2 * integral
+    A_n = np.where(almost_0, 1.0, G_partial_trace_n_geq3_s2_max / G_partial_trace_n_k3_s2_max)
+    return A_n * high_s2_tail_k3(n, s2_max, background)
 
 
 def A3_coefficient(background):

@@ -1,5 +1,5 @@
 """G_partial_traces_vgeneral_phi_v2.py -- stage 1: the partial traces of the Green's function on
-the bounce, of its part of Born order >= 3 in U_int,
+the bounce, of its part of Dyson order >= 3 in U_int,
     G_partial_trace_n_geq3(n, s2) = Gbar^(k>=3)_n(s2),
 for the partial waves n = 0, ..., n_max at the nodes s2_min, ..., s2_max of one s2 grid.
 
@@ -8,7 +8,7 @@ The s2 grid, on which two steps multiply s2 by 1.5, is
 s2_min lies far below every eigenvalue that is left after the subtraction of the poles: below it the
 partial traces are almost constant (s2_integral).  The first cutoffs, rounded up, are
     s2_max = 20 max |[U_int]_ij|,    n_max = r_w sqrt(s2_max + m^2).
-The tails above the cutoffs hold where the Born series converges fast: every further order is
+The tails above the cutoffs hold where the Dyson series converges fast: every further order is
 smaller by about U_int/q^2, with q^2 = (n+1)^2/r^2 + m_i^2 + s2.  At s2_max this is at most 1/20;
 at n_max the term (n+1)^2/r^2 is as large as s2_max + m^2 at the bubble wall.
 The factor 20 is a choice and only the start: as long as the error of a cutoff in ln D
@@ -27,25 +27,24 @@ from greens_function_vgeneral_phi_v2 import GreensFunction
 from pipeline_helpers_vgeneral_phi_v2 import (load_background, parse_options, save_result,
                                               standard_parser)
 from s2_integral_and_tails_vgeneral_phi_v2 import (A3_coefficient, error_max, high_n_tail,
-                                                   high_s2_tail, s2_integral)
+                                                   high_s2_tail, high_s2_tail_k3, s2_integral)
 
 
 def cutoff_errors(s2, G_partial_trace_n_geq3, background):
     """The errors that the two cutoffs leave in ln D, and the limit of both (error_max):
-    error_s2   the change of sum_{n>=2} [I_n(s2_max) + T_n(s2_max)] over the last four steps, in
-               which s2_max grows by the factor 2.25;
-    error_n    the change of the high-n tail Zcal when the coefficient a of its fit is replaced
-               by the analytical coefficient A3."""
+        error_s2 = sum_{n=2}^{n_max} |A_n - 1| |T^(k=3)_n| = sum_{n=2}^{n_max} |T_n - T^(k=3)_n|
+    for the high-s2 tails T_n = A_n T^(k=3)_n: they keep A_n constant above s2_max, while the exact
+    ratio Gbar^(k>=3)_n(s2) / Gbar^(k=3)_n(s2) goes to 1;
+        error_n = |a - A3| zeta(3, n_max+2)
+    for the high-n tail Zcal: a is the coefficient of its fit, A3 the exact value of a."""
     n = np.arange(2, len(G_partial_trace_n_geq3))
-    G = G_partial_trace_n_geq3[2:]
-    # I_n + T_n of every partial wave, with the fifth node from the end and the last one as s2_max
-    I_n_inf_lower, I_n_inf = [high_s2_tail(n, s2[k], G[:, k], background)
-                              - s2_integral(s2[:k + 1], G[:, :k + 1])
-                              for k in (len(s2) - 5, len(s2) - 1)]
+    G, s2_max = G_partial_trace_n_geq3[2:], s2[-1]
+    T_n = high_s2_tail(n, s2_max, G[:, -1], background)
+    error_s2 = np.sum(np.abs(T_n - high_s2_tail_k3(n, s2_max, background)))
+    I_n_inf = T_n - s2_integral(s2, G)                                       # I_n(s2_max) + T_n
     fit_a = high_n_tail(n, I_n_inf)[0]
-    return (abs(np.sum(I_n_inf - I_n_inf_lower)),
-            abs(fit_a - A3_coefficient(background)) * zeta(3, n[-1] + 2.0),
-            error_max(np.sum(I_n_inf)))
+    error_n = np.abs(fit_a - A3_coefficient(background)) * zeta(3, n[-1] + 2.0)
+    return error_s2, error_n, error_max(np.sum(I_n_inf))
 
 
 def main():
@@ -85,7 +84,7 @@ def main():
             # ---- an error above the limit raises its cutoff: s2_max by the factor 1.5, that is two
             #      nodes, n_max by the factor 1.25
             error_s2, error_n, limit = cutoff_errors(s2, table[0], background)
-            print(f'  error_s2 = {error_s2:.1e}, error_n = {error_n:.1e} (both must be below '
+            print(f'  error_s2 = {error_s2:.2e}, error_n = {error_n:.2e} (both must be below '
                   f'{limit:.2g})', flush=True)
             if error_s2 <= limit and error_n <= limit:
                 break
