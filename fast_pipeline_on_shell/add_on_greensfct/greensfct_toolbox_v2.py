@@ -62,13 +62,13 @@ def check_s2(s2, background, solved_waves):
     real, and G_n has a pole at s2 = -omega2 of a dangerous mode of one of the partial waves
     solved_waves."""
     if s2 <= -background['m_min2']:
-        raise SystemExit(f'[ABORT S2] s2 = {s2:g} is not larger than -min_i m_i^2 = '
-                         f'{-background["m_min2"]:g}.')
+        raise SystemExit(f'[ABORT S2] The run stopped because: s2 = {s2:g} is not larger than '
+                         f'-min_i m_i^2 = {-background["m_min2"]:g}.')
     for n in (0, 1):
         for omega2 in background[f'omega2_{n}r']:
             if n in solved_waves and abs(s2 + omega2) < 1e-6 * background['m_min2']:
-                raise SystemExit(f'[ABORT S2] G_n has a pole at s2 = {-omega2:g} for n = {n}: '
-                                 f'choose another s2.')
+                raise SystemExit(f'[ABORT S2] The run stopped because: G_n has a pole at '
+                                 f's2 = {-omega2:g} for n = {n}.  Choose another s2.')
 
 
 # --------------------------------------------------------------------------- #

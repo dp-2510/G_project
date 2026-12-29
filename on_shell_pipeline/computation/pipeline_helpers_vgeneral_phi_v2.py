@@ -32,8 +32,9 @@ def parse_options(parser):
     if args.tag is None:
         bounce_files = glob.glob(result_file(args.data_dir, 'bounce_data', '*'))
         if not bounce_files:
-            raise SystemExit(f'[ABORT RUN] no bounce file in {args.data_dir}: start '
-                             f'run_vgeneral_phi_v2_on_shell_production.sh first.')
+            raise SystemExit(f'[ABORT RUN] The run stopped because: there is no bounce file in '
+                             f'{args.data_dir}.  Start '
+                             'run_vgeneral_phi_v2_on_shell_production.sh first.')
         newest = os.path.basename(max(bounce_files, key=os.path.getmtime))
         args.tag = newest.removeprefix('bounce_data_').removesuffix('.npz')
     return args
@@ -55,7 +56,8 @@ def load_result(data_dir, name, tag):
     """The arrays of the result file <name>_<tag>.npz as a dict {name: array}."""
     path = result_file(data_dir, name, tag)
     if not os.path.isfile(path):
-        raise SystemExit(f'[ABORT RUN] {path} does not exist: start the code that writes it first.')
+        raise SystemExit(f'[ABORT RUN] The run stopped because: {path} does not exist.  Start the '
+                         f'code that writes it first.')
     with np.load(path) as npz:
         return dict(npz)
 

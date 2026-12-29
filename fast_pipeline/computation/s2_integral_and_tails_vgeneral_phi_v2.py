@@ -45,16 +45,18 @@ def check_s2_integrals(s2, integrand, integrals, omega2_n0):
         print(f'  n = {n} without the two nodes at the pole: Delta_{n} changes by {change:.1e}')
         if not change <= POLE_SUBTRACTION_MAX:
             raise SystemExit(
-                f'[ABORT POLE-SUBTRACTION] this is more than {POLE_SUBTRACTION_MAX:g}: '
-                f'omega2_{n}0 = {omega2_n0[n]:.8g} is not the pole of the partial trace.')
+                f'[ABORT POLE-SUBTRACTION] The run stopped because: Delta_{n} changes by more than '
+                f'{POLE_SUBTRACTION_MAX:g}, so omega2_{n}0 = {omega2_n0[n]:.8g} is not the pole of '
+                f'the partial trace.')
     # with x = ln s2 and y = s2 G, G the sum over all partial waves: Int ds2 G = Int dx y
     x, y = np.log(s2), s2 * integrand.sum(axis=0)
     change = abs(CubicSpline(x, y).integrate(x[0], x[-1]) - simpson(y, x=x))
     limit = error_max(integrals.sum())
     print(f'  all n with a cubic spline: the sum of the s2 integrals changes by {change:.1e}')
     if not change <= limit:
-        raise SystemExit(f'[ABORT S2-GRID] this is more than {limit:.2g}: the nodes of the s2 grid '
-                         f'lie too far apart for this bounce.')
+        raise SystemExit(f'[ABORT S2-GRID] The run stopped because: the sum changes by more than '
+                         f'{limit:.2g}, so the nodes of the s2 grid lie too far apart for this '
+                         f'bounce.')
 
 
 def one_over_q_max(n, s2_max, background):

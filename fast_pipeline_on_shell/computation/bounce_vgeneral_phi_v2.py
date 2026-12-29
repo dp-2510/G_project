@@ -40,16 +40,17 @@ def read_potential(fields, couplings):
     """The Potential of the options --fields 'x,y' and --couplings 'x2=-2,x4=1,...'."""
     fields = fields.split(',')
     if len(set(fields)) < len(fields) or not set(fields) <= set('abdefghijklmnopqrstuvwxyz'):
-        raise SystemExit('[ABORT FIELDS] --fields needs different single lowercase letters '
-                         'except c (the constant term), for example x,y')
+        raise SystemExit('[ABORT FIELDS] The run stopped because: --fields needs different single '
+                         'lowercase letters except c (the constant term), for example x,y')
     c = dict.fromkeys(monomials(fields), 0.0)              # a monomial that is not named: 0
     try:
         for term in couplings.split(','):
             name, value = term.split('=')
             c[name] += float(value)
     except (KeyError, ValueError):                         # no such monomial, or no number
-        raise SystemExit(f"[ABORT COUPLINGS] --couplings needs name=value,name=value,... without "
-                         f"spaces, with these names:\n{', '.join(c)}")
+        raise SystemExit(f"[ABORT COUPLINGS] The run stopped because: --couplings needs "
+                         f"name=value,name=value,... without spaces, with these names:\n"
+                         f"{', '.join(c)}")
     return Potential(fields, list(c.values()))
 
 
@@ -65,9 +66,9 @@ def ct_bounce(pot_prime, true_vac):
         assert ct.action > 0.0, f'action {ct.action:.6g}, must be positive'
     except Exception as error:                 # CosmoTransitions stops with errors of many kinds
         raise SystemExit(
-            f'[ABORT CT-BOUNCE] CosmoTransitions found no bounce between these two vacua '
-            f'({error}).\nPossible causes: another vacuum lies between them, or the bubble wall is '
-            f'very thin.  Another pair of vacua can still have a bounce.')
+            f'[ABORT CT-BOUNCE] The run stopped because: CosmoTransitions found no bounce between '
+            f'these two vacua ({error}).\nPossible causes: another vacuum lies between them, or '
+            f'the bubble wall is very thin.  Another pair of vacua can still have a bounce.')
     return ct.profile1D.R, ct.Phi
 
 
@@ -104,20 +105,12 @@ def assert_jump_condition(engine, R, H_b_matrix):
     if not error <= JUMP_CONDITION_MAX:
         digits = mass_integral / np.log(10.0)                      # exp(mass_integral) = 10^digits
         raise SystemExit(f"""\
-[ABORT JUMP-CONDITION] The run stops here, because ln D would not be reliable: the masses are too
-different for a bubble of this size.
-  Condition: the error of the jump condition, printed above, must be at most {JUMP_CONDITION_MAX:g}.
-  Reason: the basisfunctions phi^- grow like exp(Int dr m).  From r = 0 to r_max the one of the
-  heaviest mass becomes larger than the one of the lightest mass by up to the factor
-    exp(Int_0^r_max dr [m_heavy(r) - m_light(r)]) = exp({mass_integral:.1f}) = 10^{digits:.0f}.
-  The computer stores only 16 digits of a number: too few digits of the light one are left.
-  What to change in the potential: the integral, here {mass_integral:.1f}, must become smaller.
-  Below about 15 the run goes on.  Three ways:
-    1. more similar masses, at the false vacuum and inside the bubble;
-    2. a smaller bubble: a larger difference of V between the two vacua.  This helps only if the
-       heaviest mass is at most about 4 times the lightest one;
-    3. no coupling between the heavy and the light fields: then only the change of each
-       field's own mass along the bounce counts.""")
+[ABORT JUMP-CONDITION] The run stopped because: the masses of the fields are too different for this
+bubble.  The solution of the heaviest field becomes up to 10^{digits:.0f} times larger than the one
+of the lightest field.  The computer stores only 16 digits of a number, so too few digits of the
+light solution are left, and ln D would be wrong.
+Change the couplings so that the masses printed above are closer to each other.  It is enough if
+the integral printed above is below about 15.""")
 
 
 def main():
@@ -141,8 +134,8 @@ def main():
     for label, phi, V in zip(labels, positions, V_vacua):
         print(f"{label:6s} {0.0 - V:12.6f}    ({', '.join(f'{phi_a:.6f}' for phi_a in phi)})")
     if len(labels) < 2:
-        raise SystemExit('[ABORT VACUA] V has fewer than two vacua (minima at which every field '
-                         'has a mass): there is no bounce.')
+        raise SystemExit('[ABORT VACUA] The run stopped because: V has fewer than two vacua '
+                         '(minima at which every field has a mass), so there is no bounce.')
     stored = dict(fields=potential.fields, params=potential.params,
                   vacuum_labels=labels, vacuum_positions=positions)
     if args.pair is None:
@@ -154,8 +147,9 @@ def main():
     false_label, _, true_label = args.pair.partition('_')
     if not (false_label in V_of and true_label in V_of
             and V_of[false_label] > V_of[true_label]):
-        raise SystemExit(f'[ABORT PAIR] --pair {args.pair} must be <false>_<true>, two vacua of '
-                         f'the list above, the true vacuum higher in -V than the false vacuum.')
+        raise SystemExit(f'[ABORT PAIR] The run stopped because: --pair {args.pair} must be '
+                         f'<false>_<true>, two vacua of the list above, the true vacuum higher in '
+                         f'-V than the false vacuum.')
     false_vac, true_vac = positions[labels.index(false_label)], positions[labels.index(true_label)]
 
     # ---- steps 1 to 4: the primed frame, the CT-bounce, the polished bounce, U_int along it

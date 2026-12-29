@@ -61,10 +61,10 @@ def polished_bounce(R_ct, phi_ct, pot_prime):
     # phi_b = 0 solves the equation, too.  A bounce starts far away from it and decays to it
     if not (solution.success
             and np.abs(phi_b[0]).max() > 1e-3 * phi_size > np.abs(phi_b[-1]).max()):
-        raise SystemExit(f'[ABORT BOUNCE-SOLVE] solve_bvp found no bounce from the CT-bounce: it '
-                         f'failed, or it ended at another solution, such as phi_b = 0.  It says: '
-                         f'{solution.message}  Possible causes: a very thin wall, a very light '
-                         f'field.')
+        raise SystemExit(f'[ABORT BOUNCE-SOLVE] The run stopped because: solve_bvp found no bounce '
+                         f'from the CT-bounce.  It failed, or it ended at another solution, such '
+                         f'as phi_b = 0.  It says: {solution.message}  Possible causes: a very '
+                         f'thin wall, a very light field.')
     S_E = 2.0 * np.pi**2 * simpson(
         R**3 * (0.5 * np.sum(dphi_b**2, axis=1) + pot_prime.V(phi_b)), x=R)
     return R, phi_b, S_E

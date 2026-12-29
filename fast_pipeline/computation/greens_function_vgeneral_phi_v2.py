@@ -134,9 +134,9 @@ class GreensFunction:
             state[:, :, 0, -1], state[:, :, 1, -1] = h_0[:, :, :N], dh_0[:, :, :N]       # at r_max
         if not np.isfinite(state).all():
             raise SystemExit(
-                f'[ABORT H-ODE-SOLVE] no finite solution of the h-ODE of the partial waves '
-                f'n = {n[0]}..{n[-1]} at s2 = {s2:g}, branch {branch}.  A possible cause: field '
-                f'components of very different masses on a large bubble.')
+                f'[ABORT H-ODE-SOLVE] The run stopped because: the h-ODE has no finite solution '
+                f'(n = {n[0]}..{n[-1]}, s2 = {s2:g}, branch {branch}).  Most likely the masses of '
+                f'the fields are too different for this bubble.')
         return state
 
     # -- step 2: the constant Wronskian ---------------------------------------
