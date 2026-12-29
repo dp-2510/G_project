@@ -83,7 +83,7 @@ def high_s2_tail(n, s2_max, G_partial_trace_n_geq3_s2_max, background):
     R, U_int3_trace = background['R'], background['U_int3_trace']
     one_over_q = one_over_q_max(n, s2_max, background)
     integral = simpson(U_int3_trace * one_over_q**7, x=R)
-    almost_0 = np.abs(integral) < 0.05 * simpson(np.abs(U_int3_trace) * one_over_q**7, x=R)
+    almost_0 = np.abs(integral) <= 0.05 * simpson(np.abs(U_int3_trace) * one_over_q**7, x=R)
     G_partial_trace_n_k3_s2_max = -5.0 / 32.0 * (n + 1)**2 * integral
     A_n = np.where(almost_0, 1.0, G_partial_trace_n_geq3_s2_max / G_partial_trace_n_k3_s2_max)
     return A_n * high_s2_tail_k3(n, s2_max, background)

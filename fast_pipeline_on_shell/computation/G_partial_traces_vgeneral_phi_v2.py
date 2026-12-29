@@ -22,6 +22,7 @@ WRITES  G_partial_traces_<tag>.npz: s2, n_max, s2_max, and the two partial trace
 """
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
+from scipy.integrate import simpson
 from scipy.special import zeta
 
 from dangerous_mode_eigenvalues_vgeneral_phi_v2 import assert_one_negative_mode
@@ -29,20 +30,33 @@ from greens_function_vgeneral_phi_v2 import GreensFunction
 from pipeline_helpers_vgeneral_phi_v2 import (load_background, parse_options, save_result,
                                               standard_parser)
 from s2_integral_and_tails_vgeneral_phi_v2 import (A3_coefficient, error_max, high_n_tail,
-                                                   high_s2_tail, high_s2_tail_k3, s2_integral)
+                                                   high_s2_tail, high_s2_tail_k3, one_over_q_max,
+                                                   s2_integral)
 
 
 def cutoff_errors(s2, G_partial_trace_n_geq3, background):
-    """The errors that the two cutoffs leave in ln D, and the limit of both (error_max):
-        error_s2 = sum_{n=2}^{n_max} |A_n - 1| |T^(k=3)_n| = sum_{n=2}^{n_max} |T_n - T^(k=3)_n|
-    for the high-s2 tails T_n = A_n T^(k=3)_n: they keep A_n constant above s2_max, while the exact
-    ratio Gbar^(k>=3)_n(s2) / Gbar^(k=3)_n(s2) goes to 1;
-        error_n = |a - A3| zeta(3, n_max+2)
-    for the high-n tail Zcal: a is the coefficient of its fit, A3 the exact value of a."""
+    """The errors that the two cutoffs leave in ln D, and the limit of both (error_max).
+    For the high-s2 tails T_n = A_n T^(k=3)_n:
+        error_s2 = sum_{n=2}^{n_max} |A_n - 1| |T^(k=3)_n| = sum_{n=2}^{n_max} |T_n - T^(k=3)_n|,
+    because T_n keeps A_n constant above s2_max, while the exact ratio
+    Gbar^(k>=3)_n(s2) / Gbar^(k=3)_n(s2) goes to 1.  Where A_n = 1 is set, this term is 0, although
+    T_n leaves out the tail of the Dyson orders k >= 4.  Such a partial wave adds in its place
+        (2/5) q_max^2(r_w) |Gbar^(k>=3)_n(s2_max) - Gbar^(k=3)_n(s2_max)|
+    to error_s2, with (2/5) q_max^2 = Int_{s2_max}^inf ds2 (q_max/q)^7 and q_max at the bubble wall.
+    This term needs to be investigated further: there may be a simpler condition.
+    For the high-n tail Zcal:
+        error_n = |a - A3| zeta(3, n_max+2),
+    with the coefficient a of its fit and the exact value A3 of a."""
     n = np.arange(2, len(G_partial_trace_n_geq3))
     G, s2_max = G_partial_trace_n_geq3[2:], s2[-1]
     T_n = high_s2_tail(n, s2_max, G[:, -1], background)
-    error_s2 = np.sum(np.abs(T_n - high_s2_tail_k3(n, s2_max, background)))
+    T_n_k3 = high_s2_tail_k3(n, s2_max, background)
+    G_partial_trace_n_k3 = -5.0 / 32.0 * (n + 1)**2 * simpson(
+        background['U_int3_trace'] * one_over_q_max(n, s2_max, background)**7, x=background['R'])
+    q2_max_wall = (n + 1)**2 / background['r_w']**2 + background['m_min2'] + s2_max
+    error_A_n_1 = 2.0 / 5.0 * q2_max_wall * np.abs(G[:, -1] - G_partial_trace_n_k3)
+    # T_n = T^(k=3)_n: the partial waves in which A_n = 1 is set
+    error_s2 = np.sum(np.where(T_n == T_n_k3, error_A_n_1, np.abs(T_n - T_n_k3)))
     I_n_inf = T_n - s2_integral(s2, G)                                       # I_n(s2_max) + T_n
     fit_a = high_n_tail(n, I_n_inf)[0]
     error_n = np.abs(fit_a - A3_coefficient(background)) * zeta(3, n[-1] + 2.0)
