@@ -13,9 +13,10 @@ from scipy.special import zeta
 POLE_SUBTRACTION_MAX = 5e-3            # the limit of the guard POLE-SUBTRACTION
 
 
-def error_max(sum_over_n):
-    """The largest error allowed in ln D: 0.01, or 3e-6 of the sum over the partial waves where this
-    is larger, because the numerical errors grow with this sum."""
+def error_max(sum_over_n=0.0):
+    """The largest error that each of the two cutoffs may leave in ln D: 0.01.  The numerical errors
+    grow with sum_over_n, the sum of I_n over the partial waves.  Where 3e-6 of it is larger than
+    0.01, this is the limit."""
     return max(0.01, 3e-6 * abs(sum_over_n))
 
 
@@ -46,6 +47,7 @@ def check_s2_integrals(s2, integrand, integrals, omega2_n0):
             raise SystemExit(
                 f'[ABORT POLE-SUBTRACTION] this is more than {POLE_SUBTRACTION_MAX:g}: '
                 f'omega2_{n}0 = {omega2_n0[n]:.8g} is not the pole of the partial trace.')
+    # with x = ln s2 and y = s2 G, G the sum over all partial waves: Int ds2 G = Int dx y
     x, y = np.log(s2), s2 * integrand.sum(axis=0)
     change = abs(CubicSpline(x, y).integrate(x[0], x[-1]) - simpson(y, x=x))
     limit = error_max(integrals.sum())
@@ -62,31 +64,24 @@ def one_over_q_max(n, s2_max, background):
     return R / np.sqrt((n[:, None] + 1)**2 + (background['m_min2'] + s2_max) * R**2)
 
 
-def high_s2_tail_k3(n, s2_max, background):
-    """T^(k=3)_n(s2_max) of the partial waves n (an array), the high-s2 tail of the Dyson order
-    k = 3 alone, in its form for large q_max:
-        T^(k=3)_n = -Int_{s2_max}^inf ds2 Gbar^(k=3)_n(s2)
-                  = (n+1)^2/16 Int dr tr[U_int^3] q_max^-5."""
-    R, U_int3_trace = background['R'], background['U_int3_trace']
-    one_over_q = one_over_q_max(n, s2_max, background)
-    return (n + 1)**2 / 16.0 * simpson(U_int3_trace * one_over_q**5, x=R)
-
-
 def high_s2_tail(n, s2_max, G_partial_trace_n_geq3_s2_max, background):
     """T_n(s2_max) of the partial waves n (an array).  Above s2_max the partial trace is replaced
-    by its term of Dyson order k = 3 times the constant A_n that makes the two equal at s2_max:
-        T_n = A_n T^(k=3)_n,
+    by its term of Dyson order k = 3, times the constant A_n that makes the two equal at s2_max:
+        T_n = -A_n Int_{s2_max}^inf ds2 Gbar^(k=3)_n(s2)
+            = A_n (n+1)^2/16 Int dr tr[U_int^3] q_max^-5,
         A_n = Gbar^(k>=3)_n(s2_max) / Gbar^(k=3)_n(s2_max),
         Gbar^(k=3)_n(s2_max) = -(5/32) (n+1)^2 Int dr tr[U_int^3] q_max^-7.
     A_n goes to 1 for s2_max -> inf.  It is set to 1 where Gbar^(k=3)_n(s2_max) is almost 0,
-    because tr[U_int^3] changes its sign along r."""
-    R, U_int3_trace = background['R'], background['U_int3_trace']
-    one_over_q = one_over_q_max(n, s2_max, background)
-    integral = simpson(U_int3_trace * one_over_q**7, x=R)
-    almost_0 = np.abs(integral) <= 0.05 * simpson(np.abs(U_int3_trace) * one_over_q**7, x=R)
-    G_partial_trace_n_k3_s2_max = -5.0 / 32.0 * (n + 1)**2 * integral
+    because tr[U_int^3] changes its sign along r: at most 5 % of the integral over |tr[U_int^3]| are
+    left."""
+    R, U_int3_trace = background['R'], background['U_int3_trace']     # r and tr[U_int(r)^3]
+    one_over_q = one_over_q_max(n, s2_max, background)                # 1/q_max(r)
+    integral_q5 = simpson(U_int3_trace * one_over_q**5, x=R)          # Int dr tr[U_int^3] q_max^-5
+    integral_q7 = simpson(U_int3_trace * one_over_q**7, x=R)          # Int dr tr[U_int^3] q_max^-7
+    G_partial_trace_n_k3_s2_max = -5.0 / 32.0 * (n + 1)**2 * integral_q7
+    almost_0 = np.abs(integral_q7) <= 0.05 * simpson(np.abs(U_int3_trace) * one_over_q**7, x=R)
     A_n = np.where(almost_0, 1.0, G_partial_trace_n_geq3_s2_max / G_partial_trace_n_k3_s2_max)
-    return A_n * high_s2_tail_k3(n, s2_max, background)
+    return A_n * (n + 1)**2 / 16.0 * integral_q5
 
 
 def A3_coefficient(background):
@@ -103,7 +98,7 @@ def high_n_tail(n, I_n_inf):
         Zcal = a zeta(3, n_max+2) + b zeta(5, n_max+2) + c zeta(7, n_max+2)
     with the Hurwitz zeta function.  Returns (a, b, c, Zcal)."""
     n_max = n[-1]
-    nu = n[n >= n_max / 2] + 1.0
+    nu = n[n >= n_max / 2] + 1.0           # n + 1 of the partial waves in the fit window
     # (n+1)^3 I_n(inf) = a + b x + c x^2 is a parabola in x = 1/(n+1)^2
     c, b, a = np.polyfit(1.0 / nu**2, nu**3 * I_n_inf[n >= n_max / 2], 2)
     Zcal = a * zeta(3, n_max + 2.0) + b * zeta(5, n_max + 2.0) + c * zeta(7, n_max + 2.0)

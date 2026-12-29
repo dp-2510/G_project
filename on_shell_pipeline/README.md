@@ -72,7 +72,10 @@ ln gamma               -229.845719    gamma = 10^(-99.8207)
 ```
 
 It takes a few minutes.  A bounce that does not have exactly one negative mode does not describe the
-decay of a false vacuum; the run then stops after stage 0.
+decay of a false vacuum; the run then stops after stage 0.  If the masses of the fields are too
+different for a bubble of this size, lnD_ren_on_shell would not be reliable: the run then stops
+already in stage 0, and the bounce is not stored.  The message says why, and what to change in the
+potential.
 
 **Step 3: the figures**, drawn from the result files into `pictures/`:
 
@@ -80,10 +83,10 @@ decay of a false vacuum; the run then stops after stage 0.
 plot_computation/run_diagnostic_plots_vgeneral_phi_v2.sh
 ```
 
-This command and every code that needs a run take the newest run in `results/`, even if it stopped
-early; `--data-dir` names another folder and `--tag` another run.  The name of a run, `<tag>` below,
-is `vgeneral_phi_v2_<pair>_<checksum of the potential>`.  The driver prints it at the start, and
-everything that a run prints is also in `results/<tag>.log`.
+This command and every code that needs a run take the newest run in `results/` that has finished
+stage 0, even if it stopped later; `--data-dir` names another folder and `--tag` another run.  The
+name of a run, `<tag>` below, is `vgeneral_phi_v2_<pair>_<checksum of the potential>`.  The driver
+prints it at the start, and everything that a run prints is also in `results/<tag>.log`.
 
 ## 3. The structure
 
@@ -114,10 +117,10 @@ bounce_test/                                 the test of the bounce
 ```
 
 The code `<name>` of the three stages is the file `computation/<name>_vgeneral_phi_v2.py`.  Three
-codes serve another stage, too: stage 0 takes the constant Wronskian from **greens_function**;
-stage 1 takes the test for exactly one negative mode from **dangerous_mode_eigenvalues** and, for
-the errors of its cutoffs, the integral and the tails from **s2_integral_and_tails**.  The three
-stages compute
+codes serve another stage, too: stage 0 takes the constant Wronskian and, for its guard
+JUMP-CONDITION, the jump condition of the Green's function from **greens_function**; stage 1 takes
+the test for exactly one negative mode from **dangerous_mode_eigenvalues** and, for the errors of
+its cutoffs, the integral and the tails from **s2_integral_and_tails**.  The three stages compute
 
 ```text
 lnD_ren_on_shell = Sigma_dang + sum_{n=2}^{n_max} [I_n(s2_max) + T_n(s2_max)] + Zcal - A2_on_shell/2

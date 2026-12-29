@@ -2,13 +2,15 @@
 between two of them.  Without --pair the vacua are listed and stored, and the program ends.  They
 are ordered by their height in the inverted potential -V, vacua of equal height by their position:
 TV, the true vacuum, is the first, FV, the false vacuum, the last, and M0, M1, ... are those between
-them.  With --pair <false>_<true>, for example M1_TV, five steps follow:
+them.  With --pair <false>_<true>, for example M1_TV, six steps follow:
     1. the potential in the primed field space frame of the false vacuum of this bounce,
            phi = phi_fv + L phi',   V'(phi') = V(phi) - V(phi_fv);
     2. the CT-bounce of the package CosmoTransitions;
     3. the polished bounce, its action S_E and its wall radius r_w;
     4. the interaction Hessian  [U_int(r)]_ij = [H'(phi_b(r))]_ij - m_i^2 delta_ij;
-    5. the dangerous mode eigenvalues omega2_00 and omega2_10.
+    5. the guard JUMP-CONDITION, which stops the run if the masses are too different for a bubble of
+       this size;
+    6. the dangerous mode eigenvalues omega2_00 and omega2_10.
 
 READS   the options --fields and --couplings (the potential), --pair
 WRITES  without --pair: vacua_vgeneral_phi_v2.npz, the potential (fields, params) and its vacua
@@ -20,6 +22,7 @@ WRITES  without --pair: vacua_vgeneral_phi_v2.npz, the potential (fields, params
 """
 import numpy as np
 from cosmoTransitions import pathDeformation
+from scipy.integrate import simpson
 
 from bounce_polish_vgeneral_phi_v2 import polished_bounce, wall_radius
 from dangerous_mode_eigenvalues_vgeneral_phi_v2 import dangerous_mode_eigenvalues
@@ -29,6 +32,8 @@ from potential_vgeneral_phi_v2 import Potential, PrimedPotential, find_vacua, mo
 
 # the relative tolerance of the profile of the CT-bounce, small enough for a thin bubble wall
 CT_PHITOL = 1e-8
+# the guard JUMP-CONDITION stops the run if the error of the jump condition is larger than this
+JUMP_CONDITION_MAX = 1e-7
 
 
 def read_potential(fields, couplings):
@@ -64,6 +69,55 @@ def ct_bounce(pot_prime, true_vac):
             f'({error}).\nPossible causes: another vacuum lies between them, or the bubble wall is '
             f'very thin.  Another pair of vacua can still have a bounce.')
     return ct.profile1D.R, ct.Phi
+
+
+def assert_jump_condition(engine, R, H_b_matrix):
+    """GUARD JUMP-CONDITION: stops the run if the masses are too different for this bubble.
+    engine: the h-ODE engine of the bounce; R: its radial grid; H_b_matrix: the Hessian along the
+    bounce, (radii, N, N).
+    The basisfunctions phi^-_{ia} = B^-_i (delta_ia + h^-_{ia}) grow with r like exp{Int dr m}, each
+    with its own mass m.  From r = 0 to r_max the one of the largest mass becomes larger than the
+    one of the smallest mass by up to the factor
+        exp{Int_0^{r_max} dr [m_heavy(r) - m_light(r)]},
+    where m_heavy(r) and m_light(r) are the largest and the smallest of these masses: the m_i of the
+    false vacuum and the masses along the bounce at the radius r.  Coupled fields mix the two, and
+    the computer stores 16 digits of a number: of a light part next to a heavy one that is 10^16
+    times larger nothing is left.  Then C^-1 is wrong, and the Green's function violates its jump
+    condition.  It is tested at n = 2 and s2 = 0: the masses matter most at small n and s2, and
+    n = 2 is the smallest n without a dangerous mode."""
+    # the masses along the bounce, [radius, field]: their squares are the eigenvalues of the
+    # Hessian; a negative eigenvalue counts as the mass 0
+    m_b = np.sqrt(np.maximum(np.linalg.eigvalsh(H_b_matrix), 0.0))
+    m_i = np.sort(np.sqrt(engine.m2))                              # the masses at the false vacuum
+    m_heavy, m_light = np.maximum(m_b[:, -1], m_i[-1]), np.minimum(m_b[:, 0], m_i[0])
+    mass_integral = simpson(m_heavy - m_light, x=R)      # Int_0^{r_max} dr (m_heavy - m_light)
+    print('masses at the false vacuum:         ' + ', '.join(f'{m:.3g}' for m in m_i))
+    print('masses in the centre of the bubble: ' + ', '.join(f'{m:.3g}' for m in m_b[0]))
+    print(f'Int_0^r_max dr [m_heavy(r) - m_light(r)] = {mass_integral:.1f}   '
+          '(a negative squared mass counts as the mass 0)')
+    print("jump condition of the Green's function at n = 2, s2 = 0: ", end='', flush=True)
+    try:
+        error = engine.jump_condition_error(2, 0.0)
+    except np.linalg.LinAlgError:                  # no digits are left: C has no inverse any more
+        error = np.inf
+    print(f'error {error:.1e} (at most {JUMP_CONDITION_MAX:g})')
+    if not error <= JUMP_CONDITION_MAX:
+        digits = mass_integral / np.log(10.0)                      # exp(mass_integral) = 10^digits
+        raise SystemExit(f"""\
+[ABORT JUMP-CONDITION] The run stops here, because ln D would not be reliable: the masses are too
+different for a bubble of this size.
+  Condition: the error of the jump condition, printed above, must be at most {JUMP_CONDITION_MAX:g}.
+  Reason: the basisfunctions phi^- grow like exp(Int dr m).  From r = 0 to r_max the one of the
+  heaviest mass becomes larger than the one of the lightest mass by up to the factor
+    exp(Int_0^r_max dr [m_heavy(r) - m_light(r)]) = exp({mass_integral:.1f}) = 10^{digits:.0f}.
+  The computer stores only 16 digits of a number: too few digits of the light one are left.
+  What to change in the potential: the integral, here {mass_integral:.1f}, must become smaller.
+  Below about 15 the run goes on.  Three ways:
+    1. more similar masses, at the false vacuum and inside the bubble;
+    2. a smaller bubble: a larger difference of V between the two vacua.  This helps only if the
+       heaviest mass is at most about 4 times the lightest one;
+    3. no coupling between the heavy and the light fields: then only the change of each
+       field's own mass along the bounce counts.""")
 
 
 def main():
@@ -114,8 +168,9 @@ def main():
     H_b_matrix = pot_prime.H_matrix(phi_b)
     U_int_matrix = H_b_matrix - np.diag(pot_prime.m2)
 
-    # ---- step 5: the dangerous mode eigenvalues
+    # ---- steps 5 and 6: the guard JUMP-CONDITION, the dangerous mode eigenvalues
     engine = GreensFunction(R, U_int_matrix, pot_prime.m2)
+    assert_jump_condition(engine, R, H_b_matrix)
     modes = dangerous_mode_eigenvalues(engine, H_b_matrix)
     print(f"dangerous mode eigenvalues: n = 0: {modes['omega2_0r']}, n = 1: {modes['omega2_1r']}")
     save_result(args.data_dir, 'bounce_data', args.tag or args.pair, **stored,

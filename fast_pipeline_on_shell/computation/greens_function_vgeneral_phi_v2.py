@@ -15,6 +15,7 @@ engine.  Four steps, with nu = n + 1 and kappa_i = sqrt(m_i^2 + s2):
    and the part G_matrix_geq3 of G_matrix, of Dyson order >= 3 in U_int.
 4. The partial traces (G_partial_traces): the trace over the field components, the radius and the
    (n+1)^2 copies of the partial wave n.
+jump_condition_error tests steps 1 to 3 with the jump condition of the Green's function.
 The indices i, j count the field components, a, b the basisfunctions.  In the code x[:, None] * M
 multiplies row i of M by x_i, A @ B is the matrix product and X.mT the transposed matrix.
 """
@@ -96,8 +97,9 @@ class GreensFunction:
         P_i = 1.0 / r + 2.0 * kappa_i * dlog_bessel
         log_kappa_power = np.outer(nu if branch == '-' else -nu, np.log(kappa_i))
         log_B = log_bessel - log_kappa_power[:, None, :]      # ln(r B_i(r)): r cancels in B_j/B_i
-        # B_j(r)/B_i(r), at most e^700, because the largest number of the computer is e^709
-        ratio_matrix = np.exp(np.minimum(log_B[:, :, None, :] - log_B[:, :, :, None], 700.0))
+        # B_j(r)/B_i(r), at most e^300, because the product of two of them must stay below the
+        # largest number of the computer, e^709
+        ratio_matrix = np.exp(np.minimum(log_B[:, :, None, :] - log_B[:, :, :, None], 300.0))
         K_ij = self.U_int_matrix * ratio_matrix
 
         # '-' goes outwards from r = 0, '+' inwards from r_max, both from h = dh/dr = 0
@@ -191,6 +193,37 @@ class GreensFunction:
                     one_plus_h_plus_matrix=one + h_plus_matrix, C_inv_matrix=C_inv_matrix,
                     kappa_i=self.kappa(s2), nu=n + 1.0, G_matrix=G_matrix,
                     G_matrix_dyson_order_2=G_matrix_dyson_order_2, G_matrix_geq3=G_matrix_geq3)
+
+    # -- the jump condition: a test of steps 1 to 3 ---------------------------
+    def jump_condition_error(self, n, s2):
+        """The largest error of the jump condition of the Green's function of one partial wave n at
+        s2, in the trace over the N field components: at r = r' the slope of [G_n(r, r', s2)]_ii
+        jumps by -1/r'^3, so
+            tr[J(r')] = -r'^3 sum_i {[dG_n/dr(r' + eps, r')]_ii - [dG_n/dr(r' - eps, r')]_ii} = N,
+        eps -> 0, at every radius r'.  From the h-basisfunctions, with 1 + h~^- = (1 + h^-) C^-1:
+            tr[J(r)] = sum_i {[G_matrix(r)]_ii + r I_nu(kappa_i r) K_nu(kappa_i r)
+                              sum_b ([1 + h^+]_ib d[h~^-]_ib/dr - d[h^+]_ib/dr [1 + h~^-]_ib)}.
+        Its first term comes from the slopes of B^pm_i: r^3 (B^+_i dB^-_i/dr - dB^+_i/dr B^-_i) = 1.
+        Returns the largest |tr[J(r)] - N|.  It is large if the solution of the h-ODE has too few
+        digits."""
+        r = self.r_grid
+        # h^- and h^+ with their slopes, [order in U_int, value or slope, radius, i, a]
+        state_minus = self.solve_h_ode('-', [n], s2)[0]
+        state_plus = self.solve_h_ode('+', [n], s2)[0]
+        matrices = self.partial_wave_matrices(n, s2, state_minus, state_plus)
+        C_inv_matrix = matrices['C_inv_matrix']
+        one_plus_h_plus_matrix = matrices['one_plus_h_plus_matrix']
+        one_plus_h_tilde_minus_matrix = matrices['one_plus_h_minus_matrix'] @ C_inv_matrix
+        # the slopes dh^+/dr and dh~^-/dr, all orders in U_int added
+        dh_plus_matrix = state_plus[:, 1].sum(axis=0)
+        dh_tilde_minus_matrix = state_minus[:, 1].sum(axis=0) @ C_inv_matrix
+        # sum_b (...), [radius, i, i']: only the diagonal entries i = i' count in the trace
+        slopes_matrix = (one_plus_h_plus_matrix @ dh_tilde_minus_matrix.mT
+                         - dh_plus_matrix @ one_plus_h_tilde_minus_matrix.mT)
+        weight = r * IK_prod_fv(n + 1.0, self.kappa(s2)[:, None] * r)     # r I_nu K_nu, [i, radius]
+        J_trace = (np.einsum('rii->r', matrices['G_matrix'])
+                   + np.einsum('ir,rii->r', weight, slopes_matrix))       # tr[J(r)]
+        return np.abs(J_trace - self.N).max()
 
     # -- step 4: the partial traces -------------------------------------------
     def G_partial_traces(self, n, s2):

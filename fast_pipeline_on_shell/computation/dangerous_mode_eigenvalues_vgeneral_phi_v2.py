@@ -46,12 +46,13 @@ def zero_crossings(engine, n, s2_grid):
         # GUARD MODE-SEARCH: on a refined grid a lambda_k crosses zero once or twice; more sign
         # changes than that are round-off
         if len(marked) > 2 * engine.N:
-            raise SystemExit(
-                f'[ABORT MODE-SEARCH] n = {n}: the eigenvalues of C(n, s2) change sign '
-                f'{len(marked)} times next to s2 = {s2_grid[j]:.3g}.  This is round-off: the '
-                f'solution of the h-ODE has too few digits.  Possible causes: a large bubble whose '
-                f'masses inside differ from the masses at the false vacuum, or coupled field '
-                f'components of very different masses.')
+            raise SystemExit(f"""\
+[ABORT MODE-SEARCH] n = {n}: the eigenvalues of C(n, s2) change sign {len(marked)} times next to
+s2 = {s2_grid[j]:.3g}.  This is round-off: too few digits are left, because the masses are too
+different for a bubble of this size.
+  What to change in the potential: Int_0^r_max dr [m_heavy(r) - m_light(r)], printed above, must
+  become smaller.  Three ways: more similar masses, at the false vacuum and inside the bubble; a
+  smaller bubble; no coupling between the heavy and the light fields.""")
         for m, k in marked:
             s2_z = brentq(lambda s2: eigenvalues(s2)[k].real, refined_grid[m], refined_grid[m + 1],
                           xtol=1e-15 * s2_grid[-1])                                 # step 3
@@ -92,9 +93,12 @@ def assert_one_negative_mode(modes):
     omega2_0r, omega2_1r = modes['omega2_0r'], modes['omega2_1r']
     if not (len(omega2_0r) == len(omega2_1r) == 1 and omega2_0r[0] < 0.0
             and abs(omega2_1r[0]) <= modes['zero_mode_tol']):
-        raise SystemExit(
-            f"[ABORT NEGATIVE-MODES] the bounce does not have exactly one negative mode and the "
-            f"zero mode.\n  eigenvalues found in n = 0: {omega2_0r}\n  eigenvalues found in n = 1: "
-            f"{omega2_1r}   (zero: |omega2| <= {modes['zero_mode_tol']:.1e})\n"
-            f"Choose another pair of vacua.\nEvery bounce has the zero mode: if it is missing or "
-            f"not zero here, the bounce or the solution of the h-ODE has too few digits.")
+        raise SystemExit(f"""\
+[ABORT NEGATIVE-MODES] the bounce does not have exactly one negative mode and the zero mode.
+  eigenvalues found in n = 0: {omega2_0r}
+  eigenvalues found in n = 1: {omega2_1r}   (zero: |omega2| <= {modes['zero_mode_tol']:.1e})
+Choose another pair of vacua.
+Every bounce has the zero mode: if it is missing or not zero here, the bounce or the solution of the
+h-ODE has too few digits.  The solution loses them if the masses are too different for a bubble of
+this size: then Int_0^r_max dr [m_heavy(r) - m_light(r)], printed in stage 0, must become
+smaller.""")

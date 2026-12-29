@@ -142,7 +142,10 @@ ln gamma               -288.414336    gamma = 10^(-125.2568)
 ```
 
 It takes less than a minute.  A bounce that does not have exactly one negative mode does not
-describe the decay of a false vacuum; the run then stops after stage 0.
+describe the decay of a false vacuum; the run then stops after stage 0.  If the masses of the fields
+are too different for a bubble of this size, lnD_ren would not be reliable: the run then stops
+already in stage 0, and the bounce is not stored.  The message says why, and what to change in the
+potential.
 
 **Step 3: the figures**, drawn from the result files into `pictures/`:
 
@@ -150,10 +153,10 @@ describe the decay of a false vacuum; the run then stops after stage 0.
 plot_computation/run_diagnostic_plots_vgeneral_phi_v2.sh
 ```
 
-This command and every code that needs a run take the newest run in `results/`, even if it stopped
-early; `--data-dir` names another folder and `--tag` another run.  The name of a run, `<tag>` below,
-is `vgeneral_phi_v2_<pair>_<checksum of the potential>`.  The driver prints it at the start, and
-everything that a run prints is also in `results/<tag>.log`.
+This command and every code that needs a run take the newest run in `results/` that has finished
+stage 0, even if it stopped later; `--data-dir` names another folder and `--tag` another run.  The
+name of a run, `<tag>` below, is `vgeneral_phi_v2_<pair>_<checksum of the potential>`.  The driver
+prints it at the start, and everything that a run prints is also in `results/<tag>.log`.
 
 ## 3. The structure
 
@@ -185,10 +188,11 @@ bounce_test/                                 the test of the bounce
 ```
 
 The code `<name>` of the three stages is the file `computation/<name>_vgeneral_phi_v2.py`.  Four
-codes serve another stage, too: stage 0 takes the constant Wronskian from **greens_function**;
-stage 1 takes the test for exactly one negative mode from **dangerous_mode_eigenvalues** and, for
-the errors of its cutoffs, the integral and the tails from **s2_integral_and_tails**; in stage 2
-addback_tadpole takes the Hessian from **potential**.  The three stages compute
+codes serve another stage, too: stage 0 takes the constant Wronskian and, for its guard
+JUMP-CONDITION, the jump condition of the Green's function from **greens_function**; stage 1 takes
+the test for exactly one negative mode from **dangerous_mode_eigenvalues** and, for the errors of
+its cutoffs, the integral and the tails from **s2_integral_and_tails**; in stage 2 addback_tadpole
+takes the Hessian from **potential**.  The three stages compute
 
 ```text
 lnD_ren = Sigma_dang + sum_{n=2}^{n_max} [I_n(s2_max) + T_n(s2_max)] + Zcal + A1_fin - A2_fin/2
@@ -205,7 +209,8 @@ the tadpole, k = 2 the fish.
 ### Stage 0: the bounce
 
 - **bounce**: finds and lists the vacua; with `--pair` it computes the bounce between two of them,
-  its interaction Hessian U_int(r) and its dangerous mode eigenvalues.
+  its interaction Hessian U_int(r) and its dangerous mode eigenvalues.  Its guard JUMP-CONDITION
+  stops the run if the masses are too different for a bubble of this size.
 - **potential**: the polynomial V with its derivatives, the search for its vacua, and the potential
   in the primed field space frame, in which the false vacuum lies at the origin and has a diagonal
   Hessian with the squared masses m_i^2.
@@ -225,8 +230,10 @@ the tadpole, k = 2 the fish.
 - **greens_function**: at one s2 it solves the h-ODE of all partial waves n together, from r = 0
   outwards and from r_max inwards; for every n it forms the constant Wronskian C and the coincident
   Green's function, and takes the trace over fields and radius of its part of Dyson order >= 3 in
-  U_int.  The accuracy of the solver depends on the number INTERVAL_LENGTH = 2.0, the length of the
-  radial intervals.  To check it, run once with 1.0: lnD_ren must stay the same.
+  U_int.  For the guard it computes the error of the jump condition: at r = r' the slope of
+  [G_n(r, r', s2)]_ii jumps by -1/r'^3.  The accuracy of the solver depends on the number
+  INTERVAL_LENGTH = 2.0, the length of the radial intervals.  To check it, run once with 1.0:
+  lnD_ren must stay the same.
 - **fv_analytic_toolbox**: the modified Bessel functions I_nu and K_nu of the free modefunctions,
   also where they leave the range of the computer's numbers.
 
