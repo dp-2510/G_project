@@ -84,7 +84,9 @@ ln gamma               -288.414336    gamma = 10^(-125.2568)
 It takes a few minutes.  A bounce that does not have exactly one negative mode does not describe the
 decay of a false vacuum; the run then stops after stage 0.  If the masses of the fields are too
 different for a bubble of this size, lnD_ren would not be reliable: the run then stops already in
-stage 0, and the bounce is not stored.  The message says why, and what to change in the potential.
+stage 0, and the bounce is not stored.  The same happens if a mass m_i of the false vacuum is 1000
+or larger, or smaller than 0.001, because the tadpole addback A1_fin then loses digits; another mass
+unit of the couplings helps.  The message says why, and what to change in the potential.
 
 **Step 3: the figures**, drawn from the result files into `pictures/`:
 
@@ -152,8 +154,9 @@ the tadpole, k = 2 the fish.
 ### Stage 0: the bounce
 
 - **bounce**: finds and lists the vacua; with `--pair` it computes the bounce between two of them,
-  its interaction Hessian U_int(r) and its dangerous mode eigenvalues.  Its guard JUMP-CONDITION
-  stops the run if the masses are too different for a bubble of this size.
+  its interaction Hessian U_int(r) and its dangerous mode eigenvalues.  Its guard MASSES stops the
+  run if a mass m_i is 1000 or larger, or smaller than 0.001, its guard JUMP-CONDITION if the masses
+  are too different for a bubble of this size.
 - **potential**: the polynomial V with its derivatives, the search for its vacua, and the potential
   in the primed field space frame, in which the false vacuum lies at the origin and has a diagonal
   Hessian with the squared masses m_i^2.

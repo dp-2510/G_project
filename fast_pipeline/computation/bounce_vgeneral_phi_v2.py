@@ -5,6 +5,7 @@ TV, the true vacuum, is the first, FV, the false vacuum, the last, and M0, M1, .
 them.  With --pair <false>_<true>, for example M1_TV, six steps follow:
     1. the potential in the primed field space frame of the false vacuum of this bounce,
            phi = phi_fv + L phi',   V'(phi') = V(phi) - V(phi_fv);
+       the guard MASSES stops the run if one of its masses m_i is too large or too small a number;
     2. the CT-bounce of the package CosmoTransitions;
     3. the polished bounce, its action S_E and its wall radius r_w;
     4. the interaction Hessian  [U_int(r)]_ij = [H'(phi_b(r))]_ij - m_i^2 delta_ij;
@@ -32,6 +33,9 @@ from potential_vgeneral_phi_v2 import Potential, PrimedPotential, find_vacua, mo
 
 # the relative tolerance of the profile of the CT-bounce, small enough for a thin bubble wall
 CT_PHITOL = 1e-8
+# the guard MASSES stops the run if a mass m_i of the false vacuum is smaller than MASS_MIN, or if
+# it is MASS_MAX or larger
+MASS_MIN, MASS_MAX = 0.001, 1000.0
 # the guard JUMP-CONDITION stops the run if the error of the jump condition is larger than this
 JUMP_CONDITION_MAX = 1e-7
 
@@ -70,6 +74,27 @@ def ct_bounce(pot_prime, true_vac):
             f'these two vacua ({error}).\nPossible causes: another vacuum lies between them, or '
             f'the bubble wall is very thin.  Another pair of vacua can still have a bounce.')
     return ct.profile1D.R, ct.Phi
+
+
+def assert_masses(m_i):
+    """GUARD MASSES: stops the run if a mass m_i of the false vacuum is too large or too small a
+    number for the tadpole addback A1_fin.  Its radial tail needs the linear term of
+        [H'(x)]_ii = m_i^2 + linear term + quadratic term,
+    with x_j = Int_{r_max}^inf dr r^3 phi^b_j(r), which is proportional to 1/m^3.  Compared with the
+    linear term, m_i^2 grows like m^4 and the quadratic term like 1/m^4.  The computer stores 16
+    digits of a number: next to a number that is 10^16 times larger nothing is left."""
+    if m_i.max() >= MASS_MAX:
+        mass, limit = f'maximum mass is m_i = {m_i.max():.6g}', f'{MASS_MAX:g} or larger'
+        unit = 'larger mass unit, for example TeV instead of GeV'
+    elif m_i.min() < MASS_MIN:
+        mass, limit = f'minimum mass is m_i = {m_i.min():.6g}', f'smaller than {MASS_MIN:g}'
+        unit = 'smaller mass unit, for example GeV instead of TeV'
+    else:
+        return
+    raise SystemExit(f"""\
+[ABORT MASSES] The run stopped because: the {mass}.
+If a mass is {limit}, the tadpole addback A1_fin loses digits, and ln D is not accurate.
+Give the couplings in a {unit}.""")
 
 
 def assert_jump_condition(engine, R, H_b_matrix):
@@ -154,6 +179,7 @@ def main():
 
     # ---- steps 1 to 4: the primed frame, the CT-bounce, the polished bounce, U_int along it
     pot_prime = PrimedPotential(potential, false_vac)
+    assert_masses(np.sqrt(pot_prime.m2))                               # the guard MASSES
     R_ct, phi_ct = ct_bounce(pot_prime, true_vac)
     R, phi_b, S_E = polished_bounce(R_ct, phi_ct, pot_prime)
     r_w = wall_radius(R, phi_b)
