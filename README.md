@@ -70,15 +70,15 @@ of different height, the true vacuum higher in -V:
 The run ends with the terms of lnD_ren and the decay rate:
 
 ```text
-Sigma_dang               -1.022984    n = 0, 1:  Delta_0 = 6.049940, Delta_1 = 22.112436
-sum I_n(s2_max)         -98.550863    n = 2..48, s2_max = 270
-sum T_n(s2_max)          -0.333614
-Zcal                     -2.624710    a = -13207.1 (A3 = -13227.5)
+Sigma_dang               -1.022900    n = 0, 1:  Delta_0 = 6.916777, Delta_1 = 25.577165
+sum I_n(s2_max)         -99.193398    n = 2..52, s2_max = 642
+sum T_n(s2_max)          -0.061975
+Zcal                     -2.256919    a = -13218.9 (A3 = -13227.5)
 A1_fin                  426.116239
 -A2_fin/2              -297.248811
-lnD_ren                  26.335256    at mu = 4.36242
+lnD_ren                  26.332235    at mu = 4.36242
 S_E                     282.862385
-ln gamma               -288.415846    gamma = 10^(-125.2574)
+ln gamma               -288.414336    gamma = 10^(-125.2568)
 ```
 
 It takes a few minutes.  A bounce that does not have exactly one negative mode does not describe the
@@ -163,8 +163,9 @@ the tadpole, k = 2 the fish.
 
 - **G_partial_traces**: fills a table, the partial trace Gbar^(k>=3)_n(s2) for all partial waves
   n = 0..n_max and all nodes of the s2 grid (and, for three figures, a second one with
-  Gbar_n(s2) - Gbar^v_n(s2)), and raises the cutoffs n_max and s2_max until the error of each in
-  lnD_ren is below 0.01 (with a very thin bubble wall: below 3e-6 of the sum over n).
+  Gbar_n(s2) - Gbar^v_n(s2)).  It takes the cutoff s2_max from a formula that needs only the bounce,
+  and raises the cutoff n_max until its error in lnD_ren is below 0.01 (or below 3e-6 of the sum
+  over n where this is larger, for example with a very thin bubble wall).
 - **greens_function**: at one s2 it solves the h-ODE of all partial waves n together, from just
   above r = 0 outwards and from r_max inwards; for every n it forms the constant Wronskian C and the
   coincident Green's function, and takes the trace over fields and radius of its part of Dyson
@@ -180,8 +181,8 @@ the tadpole, k = 2 the fish.
 - **s2_integral_and_tails**: the s2 integral I_n up to s2_max, the high-s2 tail T_n above it and the
   high-n tail Zcal above n_max.  The number 0.01 in its function `error_max` is the largest error
   that each of the two cutoffs, n_max and s2_max, may leave in lnD_ren.  Changing it from 0.01 to
-  0.001 makes lnD_ren more accurate: the run then raises the cutoffs further and takes longer.
-  With a very thin bubble wall the limit is 3e-6 of the sum over n, and the change has no effect.
+  0.001 makes lnD_ren more accurate: the run then takes higher cutoffs and more time.  Where 3e-6
+  of the sum over n is larger, this is the limit for n_max, and the change has no effect on n_max.
 - **addback_tadpole**, **addback_fish**: A1_fin and -A2_fin/2, the terms of ln D of Born order 1
   and 2, renormalized in the MSbar scheme.  Only these two diverge; the table contains the Dyson
   orders k >= 3.

@@ -121,14 +121,14 @@ of different height, the true vacuum higher in -V:
 The run ends with the terms of lnD_ren_on_shell and the decay rate:
 
 ```text
-Sigma_dang               -1.022984    n = 0, 1:  Delta_0 = 6.049940, Delta_1 = 22.112436
-sum I_n(s2_max)         -98.550863    n = 2..48, s2_max = 270
-sum T_n(s2_max)          -0.333614
-Zcal                     -2.624710    a = -13207.1 (A3 = -13227.5)
+Sigma_dang               -1.022901    n = 0, 1:  Delta_0 = 6.916776, Delta_1 = 25.577165
+sum I_n(s2_max)         -99.193398    n = 2..52, s2_max = 642
+sum T_n(s2_max)          -0.061975
+Zcal                     -2.256919    a = -13218.9 (A3 = -13227.5)
 -A2_on_shell/2           11.730194
-lnD_ren_on_shell        -90.801978
+lnD_ren_on_shell        -90.804999
 S_E                     282.862385
-ln gamma               -229.847229    gamma = 10^(-99.8214)
+ln gamma               -229.845719    gamma = 10^(-99.8207)
 ```
 
 It takes less than a minute.  A bounce that does not have exactly one negative mode does not
@@ -185,9 +185,9 @@ lnD_ren_on_shell = Sigma_dang + sum_{n=2}^{n_max} [I_n(s2_max) + T_n(s2_max)] + 
 
 The number 0.01 in the function `error_max` of **s2_integral_and_tails** is the largest error that
 each of the two cutoffs, n_max and s2_max, may leave in lnD_ren_on_shell.  Changing it from 0.01 to
-0.001 makes lnD_ren_on_shell more accurate: the run then raises the cutoffs further and takes
-longer.  With a very thin bubble wall the limit is 3e-6 of the sum over n, and the change has no
-effect.
+0.001 makes lnD_ren_on_shell more accurate: the run then takes higher cutoffs and more time.  Where
+3e-6 of the sum over n is larger, for example with a very thin bubble wall, this is the limit for
+n_max, and the change has no effect on n_max.
 
 ## 4. The codes of the on-shell scheme, and the solver of the h-ODE
 
