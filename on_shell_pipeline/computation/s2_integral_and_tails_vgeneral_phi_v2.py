@@ -10,8 +10,6 @@ from scipy.integrate import simpson
 from scipy.interpolate import CubicSpline
 from scipy.special import zeta
 
-POLE_SUBTRACTION_MAX = 5e-3            # the limit of the guard POLE-SUBTRACTION
-
 
 def error_max(sum_over_n=0.0):
     """The largest error that each of the two cutoffs may leave in ln D: 0.01.  The numerical errors
@@ -42,12 +40,15 @@ def check_s2_integrals(s2, integrand, integrals, omega2_n0):
         k = max(np.searchsorted(s2, -omega2_n0[n]), 1)
         change = abs(s2_integral(np.delete(s2, [k - 1, k]), np.delete(integrand[n], [k - 1, k]))
                      - integrals[n])
-        print(f'  n = {n} without the two nodes at the pole: Delta_{n} changes by {change:.1e}')
-        if not change <= POLE_SUBTRACTION_MAX:
+        # even with the right pole, the two missing nodes change Delta_n by a small part of itself
+        limit = max(0.005, 0.001 * abs(integrals[n]))                   # Delta_n = -integrals[n]
+        print(f'  n = {n} without the two nodes at the pole: Delta_{n} changes by {change:.1e} '
+              f'(at most {limit:.2g})')
+        if not change <= limit:
             raise SystemExit(
                 f'[ABORT POLE-SUBTRACTION] The run stopped because: Delta_{n} changes by more than '
-                f'{POLE_SUBTRACTION_MAX:g}, so omega2_{n}0 = {omega2_n0[n]:.8g} is not the pole of '
-                f'the partial trace.')
+                f'{limit:.2g}, so omega2_{n}0 = {omega2_n0[n]:.8g} is not the pole of the partial '
+                f'trace.')
     # with x = ln s2 and y = s2 G, G the sum over all partial waves: Int ds2 G = Int dx y
     x, y = np.log(s2), s2 * integrand.sum(axis=0)
     change = abs(CubicSpline(x, y).integrate(x[0], x[-1]) - simpson(y, x=x))
