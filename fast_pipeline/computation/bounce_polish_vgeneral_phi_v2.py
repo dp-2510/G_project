@@ -49,8 +49,11 @@ def polished_bounce(R_ct, phi_ct, pot_prime):
         """du/dx at x = 0, and the Robin boundary condition: both must be 0."""
         return np.concatenate([y_0[N:], y_max[N:] + beta_i * r_size * y_max[:N]])
 
+    # 2000 radii, or more for a very light field, whose r_max is large: the fish addback integrates
+    # J_1(q r) up to q_max = 10 M, M = max(m_i, 1/r_size), with 4 radii per oscillation 2 pi/q_max
+    q_max = 10.0 * max(m_i.max(), 1.0 / r_size)
+    x = np.linspace(0.0, r_max / r_size, max(2000, int(4.0 * q_max * r_max / (2.0 * np.pi))))
     # the first guess: the CT-bounce, and the false vacuum phi' = 0 beyond its last radius
-    x = np.linspace(0.0, r_max / r_size, 2000)
     u = np.array([np.interp(x, R_ct / r_size, phi_i / phi_size, right=0.0) for phi_i in phi_ct.T])
     solution = solve_bvp(equation, boundary_conditions, x,
                          np.vstack([u, np.gradient(u, x, axis=1)]), S=S_matrix, tol=POLISH_TOL,
